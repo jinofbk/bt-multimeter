@@ -32,7 +32,7 @@ OWON OW18E, ZOYI ZT-300AB 두 기종의 블루투스 측정값을 크롬 브라�
    py serve.py
    ```
    (`py`가 없다고 나오면 `python serve.py`)
-4. 크롬 주소창에 `http://localhost:8765` 입력. 이 창은 계속 켜 둬야 함. 끝낼 때는 명령 프롬프트에서 `Ctrl + C`.
+4. 크롬 주소창에 `http://localhost:8740` 입력. 이 창은 계속 켜 둬야 함. 끝낼 때는 명령 프롬프트에서 `Ctrl + C`.
    이렇게 열면 받은 값이 같은 폴더 `frames.jsonl` 에 한 줄씩 쌓이고, 페이지에 "지금 계기 화면에 보이는 값" 입력 칸이 생김 (값이 틀릴 때 대조용).
 
 ### 방법 2. 폰에서
@@ -107,7 +107,7 @@ OWON OW18E, ZOYI ZT-300AB 두 기종의 블루투스 측정값을 크롬 브라�
 열려 있는 페이지로 명령을 실시간으로 보낼 수 있음. 답은 `frames.jsonl` 에 `reply` 줄로 쌓임.
 명령 프롬프트에서:
 ```
-curl -X POST localhost:8765/cmd --data-binary "{\"cmd\":\"info\"}"
+curl -X POST localhost:8740/cmd --data-binary "{\"cmd\":\"info\"}"
 ```
 돌아오는 숫자 = 명령을 받은 페이지 수 (0이면 페이지가 안 열려 있음).
 

@@ -1,10 +1,10 @@
 """멀티미터 시험 페이지용 로컬 서버 (파이썬 기본 기능만 씀).
-실행: py serve.py  ->  크롬에서 http://localhost:8765
+실행: py serve.py  ->  크롬에서 http://localhost:8740
 
 페이지 -> 서버:  POST /log     받은 값·답장을 frames.jsonl 에 한 줄씩 쌓음
 서버 -> 페이지:  GET  /events  열어 둔 페이지로 명령을 실시간으로 흘려보냄 (SSE)
 명령 넣기:       POST /cmd     본문(JSON 한 줄)을 열려 있는 모든 페이지로 보냄. 응답 = 받은 페이지 수
-  예) curl -X POST localhost:8765/cmd --data-binary "{\"cmd\":\"info\"}"
+  예) curl -X POST localhost:8740/cmd --data-binary "{\"cmd\":\"info\"}"
   명령 종류는 README "원격 명령" 절.
 """
 import functools
@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LOG = HERE / "frames.jsonl"
-PORT = 8765
+PORT = 8740  # 8765 는 encar MCP 몫(C:/Programming/PORTS.md)
 ALLOWED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 pages = []  # 열려 있는 페이지마다 명령 대기줄 하나
 

@@ -4,7 +4,7 @@
 
 - [x] 두 기종 해석 코드 + 예제 15개 검사
 - [x] 크롬 시험 페이지 (연결·큰 숫자·기록·CSV)
-- [x] PC 로컬 서버 `serve.py` (8765) — 받은 값을 `frames.jsonl` 에 쌓음
+- [x] PC 로컬 서버 `serve.py` (8740) — 받은 값을 `frames.jsonl` 에 쌓음
 - [x] 서버 → 페이지 실시간 명령 (`/events`, `/cmd`: info·say·write·reload)
 - [x] 명령 통로 페이지 쪽 동작을 브라우저에서 확인 (reload·say·info)
 - [x] ZT-300AB DC 전압·저항·통전·HOLD·대기 화면 대조 일치, 묶음(20+13바이트) 해석 버그 고침
@@ -36,6 +36,6 @@
 
 ## 이어서 작업할 때 알아둘 것
 
-- PC 에서 `py serve.py` 로 열면(8765) 받은 값이 `frames.jsonl` 에 쌓이고 `POST /cmd` 로 페이지에 명령을 보낼 수 있음(README "원격 명령"). 폰 주소에서는 이 둘이 꺼져 있음.
+- PC 에서 `py serve.py` 로 열면(8740) 받은 값이 `frames.jsonl` 에 쌓이고 `POST /cmd` 로 페이지에 명령을 보낼 수 있음(README "원격 명령"). 폰 주소에서는 이 둘이 꺼져 있음.
 - `dmm-parser.js` 나 `page-template.html` 을 고치면 README 의 명령으로 `index.html` 을 다시 만들고 `node test-parser.js`(30개) 를 돌림. 폰 주소는 main 에 올리면 1분쯤 뒤 바뀜.
 - 폰 폭 확인: 이 PC 엔 Playwright 가 없음. 크롬 헤드리스는 창 폭이 500px 아래로 안 줄어서, 폭 360px iframe 에 넣은 페이지를 찍어야 함.
