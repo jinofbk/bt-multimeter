@@ -8,7 +8,7 @@
 :root{
   --bg:#f3f1ec; --panel:#fbfaf7; --fg:#22261f; --muted:#6c7065; --line:#d6d3c9;
   --mask:#2f5a3c; --copper:#b4672c; --gnd:#3b4a8f; --vcc:#c0392b; --todo:#8a8f84; --ok:#2e7d4f; --no:#b23b3b; --anchor:#d9a400;
-  --sans:"IBM Plex Sans KR",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  --sans:"IBM Plex Sans KR",system-ui,sans-serif; --mono:"JetBrains Mono","IBM Plex Sans KR",ui-monospace,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33;
@@ -16,28 +16,33 @@
 :root[data-theme="dark"]{
   --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33;
   --mask:#5f9c70; --copper:#e0955a; --gnd:#8d9cf0; --vcc:#f0786a; --todo:#7d8378; --ok:#6cc48f; --no:#f08080; --anchor:#f2c94c; color-scheme:dark}
-body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55;
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:13px;line-height:1.55;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 220px}
 main{max-width:1100px;margin:0 auto;display:grid;gap:16px}
-h1{font-size:1.4rem;margin:0;text-wrap:balance}
-h2{font-size:1rem;margin:0 0 8px}
-.sub{color:var(--muted);margin:2px 0 0;font-size:.9rem}
+h1{font-size:20px;margin:0;text-wrap:balance}
+h2{font-size:14px;margin:0 0 8px}
+.sub{color:var(--muted);margin:2px 0 0;font-size:12px}
+#status:empty{display:none}
+#wrap{max-height:75vh}
+.opts>summary{cursor:pointer;color:var(--muted);font-size:12px}
+.opts>:not(summary)~*{margin-top:16px}
+@media (min-width:601px){.opts>summary{display:none}}
 select,button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:4px 10px;cursor:pointer}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--anchor);outline-offset:1px}
 .factsbox{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-width:0}
 .factsbox summary{cursor:pointer;font-weight:600}
-.factsbox summary span{font-weight:400;color:var(--muted);font-size:.85rem;margin-left:6px}
+.factsbox summary span{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
 .fgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px 24px;margin-top:10px;max-height:50vh;overflow:auto}
-.fgroup h3{font-size:.82rem;color:var(--copper);margin:0 0 4px}
-.facts{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:.88rem}
+.fgroup h3{font-size:12px;color:var(--copper);margin:0 0 4px}
+.facts{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:13px}
 .facts li{min-width:0;overflow-wrap:anywhere}
 .pfacts{margin:0 0 10px;padding:8px 10px;background:var(--bg);border-radius:5px}
 .fig{margin:0 0 10px}
 .fig img{display:block;height:min(60vh,520px);max-width:100%;object-fit:contain;object-position:left}
 .fig figcaption{margin:4px 0 0}
-.bar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;color:var(--muted);font-size:.9rem}
+.bar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;color:var(--muted);font-size:12px}
 .bar label{display:flex;gap:6px;align-items:center}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .boardwrap{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:auto;user-select:none;-webkit-user-select:none;touch-action:pan-x pan-y}
 .boardwrap image{pointer-events:none}
@@ -54,20 +59,20 @@ svg text{font-family:var(--mono)}
 .cols{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
 @media (min-width:900px){.cols{grid-template-columns:3fr 2fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;min-width:0}
-.note{color:var(--muted);margin:0 0 10px;font-size:.9rem}
+.note{color:var(--muted);margin:0 0 10px;font-size:12px}
 .pins{user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
 .pin{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center;text-align:left;padding:6px 8px;border-left:4px solid var(--todo)}
-.pin b{font-family:var(--mono);font-size:1rem}
-.pin span{font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
-.pin em{grid-column:1/3;font-style:normal;font-size:.75rem;font-weight:600}
+.pin b{font-family:var(--mono);font-size:14px}
+.pin span{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.pin em{grid-column:1/3;font-style:normal;font-size:11px;font-weight:600}
 .pin.anchor{outline:3px solid var(--anchor)}
 .pin .r-beep{color:var(--ok)} .pin .r-open{color:var(--no)} .pin .r-inf{color:var(--ok);opacity:.7}
 .chipwrap{overflow-x:auto;margin-bottom:10px}
-table{border-collapse:collapse;width:100%;font-size:.88rem}
+table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.pill{display:inline-block;padding:0 7px;border-radius:9px;font-size:.78rem;font-weight:600;color:var(--bg)}
+.pill{display:inline-block;padding:0 7px;border-radius:9px;font-size:11px;font-weight:600;color:var(--bg)}
 .pill.beep{background:var(--ok)} .pill.open{background:var(--no)} .pill.todo{background:var(--todo)}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
 .tabs button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:transparent}
@@ -76,7 +81,7 @@ th{color:var(--muted);font-weight:600}
 .panel thead th{position:sticky;top:0;background:var(--panel)}
 .ng{display:inline-block;margin-right:12px}
 .ng b{font-weight:600}
-.cnt{display:block;color:var(--muted);font-size:.78rem;white-space:nowrap}
+.cnt{display:block;color:var(--muted);font-size:11px;white-space:nowrap}
 .warn{border-left:4px solid var(--no);padding:6px 10px;background:var(--panel)}
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);
   padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
@@ -85,21 +90,46 @@ th{color:var(--muted);font-weight:600}
 .mode{display:flex;gap:4px}
 .mode button[aria-pressed="true"]{color:var(--bg);border-color:transparent}
 #mBeep[aria-pressed="true"]{background:var(--ok)} #mOpen[aria-pressed="true"]{background:var(--no)} #mDel[aria-pressed="true"]{background:var(--todo)}
-#status{font-size:.82rem;color:var(--muted)}
-.x{padding:0 6px;font-size:.8rem}
+#status{font-size:12px;color:var(--muted)}
+.x{padding:0 6px;font-size:12px}
 .edit{margin:0 0 10px;border:1px solid var(--line);border-radius:5px;padding:6px 10px}
-.edit summary{cursor:pointer;color:var(--muted);font-size:.9rem}
+.edit summary{cursor:pointer;color:var(--muted);font-size:12px}
 .edit label{display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0}
 .edit input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px 6px;min-width:0}
 #keyBox input{font:inherit;font-size:16px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:8px;min-width:0;flex:1}
-#keyBox ol{margin:6px 0;padding-left:20px;font-size:.9rem}
+#keyBox ol{margin:6px 0;padding-left:20px;font-size:13px}
 #sync.bad{color:var(--no);font-weight:600}
 #meterVal{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:7em}
 #meterVal.hit{color:var(--ok);font-weight:600}
 #mAuto[aria-pressed="true"]{background:var(--copper)}
-/* 폰: 바닥 막대가 기판 그림을 덮지 않게 설명 글·단축키 안내를 뺀다 (기준 해제는 기준 핀을 다시 누르면 됨) */
-@media (max-width:600px){#hint,.pc{display:none} .dock{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))} .dock .in{gap:6px 10px}}
 #thr{width:4.5em;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+/* ⋯ 더보기: 넓은 화면은 단추 없이 막대 안에 펼침 */
+#moreBtn{display:none}
+#more{display:contents}
+/* 폰: 지도가 화면을 차지하게. 바닥 막대는 두 줄 고정(계기·기준 핀·⋯ / 기록 모드), 나머지는 ⋯ 창으로.
+   설명 글·단축키 안내는 뺀다 (기준 해제는 기준 핀을 다시 눌러도 됨) */
+@media (max-width:600px){
+  #hint,.pc{display:none}
+  body{font-size:14px}
+  button,select,#find,#filt,#thr,.edit input{min-height:44px;box-sizing:border-box}
+  .opts>summary{padding:12px 0;font-size:14px}
+  input,select,#find,#filt,#thr,.edit input{font-size:16px}
+  .bar{gap:6px 8px}
+  .bar label{min-height:44px}
+  #findForm label{flex:1} #find{flex:1;width:0}
+  #wrap{max-height:calc(100dvh - 180px)}
+  .dock{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+  .dock .in{gap:6px 8px}
+  #meterVal{min-width:0;flex:1}
+  #moreBtn{display:block;min-width:44px}
+  .mode{flex:1 0 100%} .mode button{flex:1;padding-inline:4px}
+  #sync:not(.bad){display:none} #sync{flex-basis:100%}
+  #more{display:none}
+  #more:popover-open{display:grid;gap:8px;justify-items:start;margin:0;padding:12px;
+    inset:auto max(16px,env(safe-area-inset-right,0px)) calc(116px + env(safe-area-inset-bottom,0px)) auto;
+    background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+  #more label{min-height:44px;display:flex;gap:6px;align-items:center}
+}
 </style>
 </head><body>
 <main>
@@ -129,6 +159,8 @@ th{color:var(--muted);font-weight:600}
     <span id="findMsg"></span>
     <datalist id="partList"></datalist>
   </form>
+  <!-- 측정 중에 거의 안 바꾸는 것. 넓은 화면은 펼친 채(접는 줄 숨김), 폰은 접어서 시작 -->
+  <details class="opts" id="opts" open><summary>보기 설정</summary>
   <div class="bar"><button id="addPart" type="button">부품 추가 (사진에 박스 그리기)</button><span id="hiddenParts"></span></div>
   <div class="bar">
     <label for="photo">사진 겹치기 <input id="photo" type="range" min="0" max="100" value="75"></label>
@@ -136,19 +168,20 @@ th{color:var(--muted);font-weight:600}
     <label><input id="showOpen" type="checkbox"> 안 울림 선</label>
     <label><input id="showTodo" type="checkbox" checked> 다음 측정 점선</label>
     <label>계기 삐 기준 <input id="thr" type="number" min="0" value="50" aria-label="통전 판정 기준 옴"> Ω 이하</label>
-    <span id="status"></span>
   </div>
   <div class="legend">
     <span><i style="background:var(--gnd)"></i>GND</span><span><i style="background:var(--vcc)"></i>VCC</span>
     <span><i style="background:var(--copper)"></i>이어진 것 확인됨</span><span><i style="background:var(--todo)"></i>아직 모름</span>
     <span><i style="background:var(--anchor)"></i>기준 핀</span>
   </div>
-  <div class="bar">
-    <span>확대</span><button id="zOut" aria-label="축소">−</button><span class="mono" id="zLvl">100%</span><button id="zIn" aria-label="확대">+</button>
+  </details>
+  <div class="bar zbar">
+    <span class="pc">확대</span><button id="zOut" aria-label="축소">−</button><span class="mono" id="zLvl">100%</span><button id="zIn" aria-label="확대">+</button>
     <button id="zFit">전체</button><button id="zSel">선택 부품으로</button>
-    <span>(트랙패드 두 손가락 벌리기 · Ctrl+휠 · 끌어서 이동)</span>
+    <span class="pc">(트랙패드 두 손가락 벌리기 · Ctrl+휠 · 끌어서 이동)</span>
   </div>
-  <div class="boardwrap" id="wrap" style="max-height:75vh"><svg id="boardSvg" role="img" aria-label="기판 부품 배치"></svg></div>
+  <p class="sub" id="status" aria-live="polite"></p>
+  <div class="boardwrap" id="wrap"><svg id="boardSvg" role="img" aria-label="기판 부품 배치"></svg></div>
   <p class="sub">위치는 AI가 사진을 보고 잡은 것이라 조금 어긋날 수 있습니다. 부품을 누르면 아래에 그 부품의 핀 단추가 나옵니다.</p>
 
   <div class="cols">
@@ -177,12 +210,16 @@ th{color:var(--muted);font-weight:600}
   <button id="btnMeter">계기 연결</button>
   <span id="meterVal" aria-live="polite">계기 없음</span>
   <span>기준 핀 <span class="anc" id="anc">없음</span></span>
+  <button id="moreBtn" popovertarget="more" aria-label="더보기">⋯</button>
   <div class="mode" role="group" aria-label="기록 모드">
     <button id="mAuto" aria-pressed="false" disabled>계기가 판정</button><button id="mBeep" aria-pressed="true">삐</button><button id="mOpen" aria-pressed="false">안 울림</button><button id="mDel" aria-pressed="false">지우기</button>
   </div>
-  <button id="clearAnc">기준 해제<span class="pc"> (Esc)</span></button>
-  <label><input id="lockAnc" type="checkbox"> 기준 유지<span class="pc"> (Shift+클릭과 같음)</span></label>
-  <span id="lastWrap" hidden><span class="mono" id="lastTxt"></span> <button id="undoBtn">되돌리기 (Ctrl+Z)</button></span>
+  <!-- 폰: ⋯ 로 여는 작은 창. 넓은 화면: 막대 안에 그대로 펼침(display:contents) -->
+  <div id="more" popover>
+    <button id="clearAnc">기준 해제<span class="pc"> (Esc)</span></button>
+    <label><input id="lockAnc" type="checkbox"> 기준 유지<span class="pc"> (Shift+클릭과 같음)</span></label>
+    <span id="lastWrap" hidden><span class="mono" id="lastTxt"></span> <button id="undoBtn">되돌리기<span class="pc"> (Ctrl+Z)</span></button></span>
+  </div>
   <span class="note" style="margin:0" id="hint">핀 하나를 눌러 기준(고정 프로브)으로 정하세요.</span>
   <span class="note" style="margin:0" id="sync" aria-live="polite">저장소 확인 중</span>
 </div></div>
@@ -657,7 +694,7 @@ function startCalib(p,kind="pins"){
 // ---- 확대: 그림 폭을 키우고 상자 스크롤로 움직인다. 기준점(커서·가운데)이 제자리에 남도록 스크롤을 맞춘다.
 // 확대는 그림 폭만 바꾼다. 다시 그리지 않는다: 손가락이 닿은 요소가 사라지면 두 손가락 움직임이 더 안 들어온다
 let zoom=1;
-function sizeSvg(){const s=$("boardSvg").style; s.width=(100*zoom)+"%"; s.minWidth=(640*zoom)+"px";}
+function sizeSvg(){$("boardSvg").style.width=(100*zoom)+"%";}   // 100% = 기판 전체가 상자 폭에 맞음(폰도)
 function setZoom(z,cx,cy){
   const w=$("wrap"), r=w.getBoundingClientRect();
   cx??=r.width/2; cy??=r.height/2;
@@ -985,6 +1022,7 @@ async function connectMeter(){
   }
 }
 $("btnMeter").onclick=connectMeter;
+if(matchMedia("(max-width:600px)").matches) $("opts").open=false;
 try{$("thr").value=localStorage.getItem("thr")||50;}catch(e){}
 $("thr").addEventListener("change",()=>{try{localStorage.setItem("thr",$("thr").value);}catch(e){} showVerdict();});
 // 계기 없이 시험: 주소 끝에 ?feed 를 붙이면 window.feed("22 F1 04 00 16 00") 로 받은 값처럼 넣을 수 있다
