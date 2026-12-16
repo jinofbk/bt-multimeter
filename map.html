@@ -60,7 +60,7 @@ svg text{font-family:var(--mono)}
 @media (min-width:900px){.cols{grid-template-columns:3fr 2fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;min-width:0}
 .note{color:var(--muted);margin:0 0 10px;font-size:12px}
-.pins{user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+.pins{margin-bottom:16px;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
 .pin{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center;text-align:left;padding:6px 8px;border-left:4px solid var(--todo)}
 .pin b{font-family:var(--mono);font-size:14px}
 .pin span{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
@@ -95,7 +95,8 @@ th{color:var(--muted);font-weight:600}
 .x{padding:0 6px;font-size:12px}
 .edit{margin:0 0 10px;border:1px solid var(--line);border-radius:5px;padding:6px 10px}
 .edit summary{cursor:pointer;color:var(--muted);font-size:12px}
-.edit label{display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0}
+.edit label{display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0;max-width:100%}
+.edit label input{flex:1;min-width:0}
 .edit input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px 6px;min-width:0}
 #keyBox input{font:inherit;font-size:16px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:8px;min-width:0;flex:1}
 #keyBox ol{margin:6px 0;padding-left:20px;font-size:13px}
@@ -127,6 +128,8 @@ th{color:var(--muted);font-weight:600}
   .bar label{min-height:44px}
   #findForm label{flex:1} #find{flex:1;width:0}
   #wrap{max-height:calc(100dvh - 180px)}
+  #wrap.half{max-height:45dvh}   /* 부품을 고르면 지도를 줄여 바로 밑의 핀 단추가 같이 보이게 */
+  #detail h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   .dock{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
   .dock .in{gap:6px 8px}
   #meterVal{min-width:0;flex:1}
@@ -191,7 +194,7 @@ th{color:var(--muted);font-weight:600}
   </div>
   <p class="sub" id="status" aria-live="polite"></p>
   <div class="boardwrap" id="wrap"><svg id="boardSvg" role="img" aria-label="기판 부품 배치"></svg></div>
-  <p class="sub">위치는 AI가 사진을 보고 잡은 것이라 조금 어긋날 수 있습니다. 부품을 누르면 아래에 그 부품의 핀 단추가 나옵니다.</p>
+  <p class="sub pc">위치는 AI가 사진을 보고 잡은 것이라 조금 어긋날 수 있습니다. 부품을 누르면 아래에 그 부품의 핀 단추가 나옵니다.</p>
 
   <div class="cols">
     <section class="card" id="detail"><h2>부품을 고르세요</h2></section>
@@ -423,7 +426,7 @@ function drawBoard(N){
     // 작은 칩은 글씨도 작게: 빽빽한 보드에서 번호끼리 덮지 않게(확대하면 읽힌다)
     const fs=Math.max(3.5,Math.min(11,Math.min((x1-x0)*W,(y1-y0)*H)*.65));
     el("text",{x:x0*W+.5,y:y0*H-fs*.25,style:`font-size:${fs.toFixed(1)}px`},g).textContent=p.id;
-    const pick=()=>{sel=p;render();};
+    const pick=()=>{sel=p;render(); if(matchMedia("(max-width:600px)").matches) $("wrap").scrollIntoView({block:"start",behavior:"smooth"});};   // 폰: 지도 위끝을 화면 위로 → 줄어든 지도 밑에 핀 단추
     r.addEventListener("click",pick); r.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick();}});
   }
   const line=(a,b,kind)=>{const A=PINXY[a],Bp=PINXY[b]; if(!A||!Bp) return;
@@ -447,6 +450,7 @@ function drawBoard(N){
 
 function drawDetail(N){
   const box=$("detail"), p=sel;
+  $("wrap").classList.toggle("half",!!p);
   // 고치기 칸에 입력 중이면 다시 그리지 않는다(저장소 갱신이 와도 치던 글자가 날아가지 않게)
   if(p&&box.dataset.key===p.key&&box.querySelector(".edit")?.contains(document.activeElement)) return;
   box.dataset.key=p?p.key:"";
@@ -455,6 +459,9 @@ function drawDetail(N){
   box.innerHTML=`<h2>${esc(p.id)}${p.label?" · "+esc(p.label):""}</h2>`;
   const pf=factList().filter(f=>f.parts?.includes(p.id));
   if(pf.length) box.insertAdjacentHTML("beforeend",`<ul class="facts pfacts">${pf.map(f=>`<li>${esc(f.t)}</li>`).join("")}</ul>`);
+  // 순서: 핀 단추(재는 데 쓰는 것)가 먼저, 위치 맞추기·고치기·IC 방향처럼 가끔 쓰는 도구는 그 아래.
+  // 폰에서 지도 바로 밑에 핀 단추가 보이게 하려는 것
+  drawPins(box,p,pins,N);
   box.insertAdjacentHTML("beforeend",`<p class="note"><button id="calBtn">사진에서 핀 위치 맞추기</button>${meta.pinpos[p.id]?` <button id="calReset">핀 원래대로</button>`:""}
     <button id="boxBtn">박스 다시 그리기</button>${meta.boxes[p.id]?` <button id="boxReset">박스 원래대로</button>`:""}</p>`);
   $("calBtn").onclick=()=>startCalib(p);
@@ -487,6 +494,8 @@ function drawDetail(N){
   // 앞면에서 안 보이는 커넥터 핀: 뒷면 사진에 번호를 찍은 그림(boards.json fig, tools/lcs_back_pins.py)
   const fig=B.figUrl&&B.figUrl[p.id];
   if(fig) box.insertAdjacentHTML("beforeend",`<figure class="fig"><img src="${esc(fig)}" alt="${esc(p.id)} 뒷면 핀 번호"><figcaption class="note">뒷면을 DB1이 왼쪽 아래로 오게 든 방향입니다. 거꾸로 들면 번호가 1↔20처럼 뒤바뀌니 방향부터 맞추세요. 노란 네모가 1번(네모 패드)이고, 단추의 ■줄은 그 패드가 있는 줄입니다. 사진 판독이라 실물에서 네모 패드를 한 번 확인하세요.</figcaption></figure>`);
+}
+function drawPins(box,p,pins,N){
   box.insertAdjacentHTML("beforeend",`<p class="note">${anchor?`기준 <b class="mono">${esc(anchor)}</b> 와의 관계가 단추 아래에 나옵니다.`:"단추를 누르면 그 핀이 기준이 됩니다."}</p>`);
   if(anchor){
     box.insertAdjacentHTML("beforeend",`<p class="note"><button id="swGo">▶ 차례로 훑기 (${esc(p.id)} 1번부터)</button> 기준은 물려 둔 채 리드만 옮기면 됩니다. 이미 잰 핀은 건너뜁니다.</p>`);
@@ -1135,7 +1144,7 @@ async function connectMeter(){
       await limit(8000,c.startNotifications()); n++;
     }
     if(!n) throw new Error("알림 특성을 못 찾음");
-    trying=false; meterState(true,`계기 연결됨: ${dev.name||""}. 통전(부저) 자리에 두세요`); keepAwake();
+    trying=false; meterState(true,`계기 연결됨: ${dev.name||""}. 저항(Ω) 자리에 두세요 (통전 자리는 끊긴 핀에 값이 안 나와 저절로 못 넘어감)`); keepAwake();
   }catch(e){
     try{if(dev){dev.ongattserverdisconnected=null; dev.gatt.disconnect();}}catch(_){}
     const m=String(e&&e.message||e);
