@@ -470,14 +470,28 @@ function drawDetail(N){
   if(fig) box.insertAdjacentHTML("beforeend",`<figure class="fig"><img src="${esc(fig)}" alt="${esc(p.id)} 뒷면 핀 번호"><figcaption class="note">뒷면을 DB1이 왼쪽 아래로 오게 든 방향입니다. 거꾸로 들면 번호가 1↔20처럼 뒤바뀌니 방향부터 맞추세요. 노란 네모가 1번(네모 패드)이고, 단추의 ■줄은 그 패드가 있는 줄입니다. 사진 판독이라 실물에서 네모 패드를 한 번 확인하세요.</figcaption></figure>`);
   box.insertAdjacentHTML("beforeend",`<p class="note">${anchor?`기준 <b class="mono">${esc(anchor)}</b> 와의 관계가 단추 아래에 나옵니다.`:"단추를 누르면 그 핀이 기준이 됩니다."}</p>`);
   const grid=document.createElement("div"); grid.className="pins";
+  const lay=pinGrid(p,pins); if(lay) grid.style.gridTemplateColumns=`repeat(${lay.nc},minmax(0,1fr))`;
   for(const q of pins){
     const b=document.createElement("button"), rel=anchor&&anchor!==q.id?relation(anchor,q.id,N):null;
     b.className="pin"+(q.id===anchor?" anchor":""); b.style.borderLeftColor=color(N.of[q.id]);
     b.innerHTML=`<b>${q.n}</b><span>${esc(q.fn)}${N.of[q.id]?.name?" · "+N.of[q.id].name:""}</span>`+
       (q.id===anchor?`<em>기준</em>`:rel==="beep"?`<em class="r-beep">삐</em>`:rel==="open"?`<em class="r-open">안 울림</em>`:rel==="inf"?`<em class="r-inf">삐 (다른 기록으로 추정)</em>`:"");
+    if(lay){b.style.gridColumn=lay.c.get(q.xy[0]); b.style.gridRow=lay.r.get(q.xy[1]);}
     b.addEventListener("click",e=>tapPin(q.id,e)); grid.appendChild(b);
   }
   box.appendChild(grid);
+}
+// IC 아닌 부품(DJP 같은 두 줄 헤더)은 단추도 사진에 보이는 배치대로 놓는다. 번호 순서로 채우면 1번이 왼쪽 위로 가서 실물과 어긋난다.
+// 줄·열은 좌표를 정렬해 가장 가까운 두 핀 거리의 40%보다 벌어진 곳에서 끊는다.
+// ponytail: 5열 이상(가로로 누운 긴 헤더)은 폰에서 단추가 44px보다 좁아져 번호 순서로 둔다. 그런 부품이 생기면 줄·열을 바꿔 놓을 것
+function pinGrid(p,pins){
+  if(NPINS[p.kind]||pins.length<3||!pins.every(q=>q.xy)) return null;
+  let tol=Infinity;
+  for(const a of pins) for(const b of pins) if(a!==b) tol=Math.min(tol,.4*Math.hypot(a.xy[0]-b.xy[0],a.xy[1]-b.xy[1]));
+  const cut=i=>{const v=pins.map(q=>q.xy[i]).sort((a,b)=>a-b), m=new Map(); let k=1; v.forEach((x,j)=>{if(j&&x-v[j-1]>tol) k++; m.set(x,k);}); return [m,k];};
+  const [c,nc]=cut(0), [r]=cut(1);
+  const cells=new Set(pins.map(q=>c.get(q.xy[0])+","+r.get(q.xy[1])));
+  return nc<=4&&cells.size===pins.length?{c,r,nc}:null;   // 한 칸에 둘이 겹치면 번호 순서로
 }
 function chipDiagram(p,pins,N){
   const h=pins.length/2, xs=pins.map(q=>q.xy[0]), ys=pins.map(q=>q.xy[1]);
