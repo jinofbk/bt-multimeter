@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>블루투스 멀티미터 시험기</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --fg:#1b1d21; --muted:#6b7280; --line:#e3e5e8; --accent:#2563eb; --ok:#15803d; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111317; --card:#1b1e24; --fg:#e8eaed; --muted:#9aa0a6; --line:#2c3038; --accent:#60a5fa; --ok:#4ade80; --bad:#f87171; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size: 1.15rem; margin: 4px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  button { font: inherit; padding: 10px 14px; border-radius: 10px; border:1px solid var(--line); background:var(--card); color:var(--fg); min-height:44px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  #status { color:var(--muted); font-size:.9rem; }
+  #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
+  .big { font-size: clamp(2.6rem, 14vw, 4.6rem); font-variant-numeric: tabular-nums; font-weight:600; line-height:1.1; text-align:right; }
+  .big small { font-size: .45em; font-weight:500; margin-left:.2em; }
+  .meta { display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:.95rem; flex-wrap:wrap; }
+  .chips span { display:inline-block; padding:2px 8px; margin:2px; border-radius:999px; border:1px solid var(--line); font-size:.8rem; }
+  pre { margin:0; max-height: 260px; overflow:auto; font-size:.78rem; line-height:1.4; white-space:pre-wrap; word-break:break-all; }
+  label { font-size:.9rem; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  .warn { color:var(--bad); font-size:.9rem; }
+  .hint { color:var(--muted); font-size:.85rem; margin:6px 0 0; }
+  .in { font:inherit; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
+  .tablewrap { overflow-x:auto; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; font-size:.8rem; }
+  .num { text-align:right; font-variant-numeric: tabular-nums; }
+  td.name { white-space:normal; min-width:8em; }
+  td.ok { color:var(--ok); font-weight:600; } td.bad { color:var(--bad); font-weight:600; }
+  td button { min-height:32px; padding:2px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>블루투스 멀티미터 시험기 <span style="font-weight:400;color:var(--muted);font-size:.85rem">OWON OW18E · ZOYI ZT-300AB</span></h1>
+
+  <div class="card">
+    <div class="row">
+      <button id="btnConnect" class="primary">멀티미터 연결</button>
+      <button id="btnDisconnect" disabled>연결 끊기</button>
+      <button id="btnDemo">예제 데이터로 화면 보기</button>
+    </div>
+    <label style="margin-top:10px"><input type="checkbox" id="chkAll"> 이름으로 못 찾으면 체크: 주변 블루투스 기기 전부 보기</label>
+    <div id="status" style="margin-top:8px">연결 안 됨</div>
+    <div id="support" class="warn"></div>
+    <p class="hint" id="srvMsg" aria-live="polite"></p>
+  </div>
+
+  <div class="card">
+    <div class="meta"><span id="meter">-</span><span id="mode">-</span></div>
+    <div class="big" id="value">----<small id="unit"></small></div>
+    <div class="chips" id="flags"></div>
+    <p class="hint" id="note"></p>
+  </div>
+
+  <div class="card">
+    <strong style="font-size:.95rem">통전 점검 기록</strong>
+    <p class="hint">이름을 말함 → 리드를 댐 → 다음 이름을 말하면 앞의 것이 확정됨. 그동안 잰 값 중 가장 낮은 저항으로 판정함. "취소"라고 말하면 방금 항목을 지움.</p>
+    <div class="row" style="margin-top:8px">
+      <button id="btnMic" class="primary">음성 듣기 시작</button>
+      <form id="nameForm" class="row" style="flex:1">
+        <input id="nameIn" class="in" autocomplete="off" aria-label="점검 항목 이름" placeholder="이름 직접 입력 (음성 대신)" style="flex:1;min-width:140px">
+        <button>다음 항목</button>
+      </form>
+    </div>
+    <label style="margin-top:8px">통전 판정 기준 <input id="thr" class="in" type="number" min="0" value="50" style="width:5.5em"> Ω 이하면 통전</label>
+    <p class="hint" id="micState" aria-live="polite"></p>
+    <div class="tablewrap">
+      <table id="chkTable">
+        <thead><tr><th class="num">번호</th><th>이름 (눌러서 고침)</th><th>판정</th><th class="num">가장 낮은 값</th><th>시각</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnChkCsv">점검 CSV 저장</button>
+      <button id="btnChkClear">전체 지우기</button>
+      <button id="btnChkUndo" hidden>되돌리기</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button id="btnRec">기록 시작</button>
+      <button id="btnCsv" disabled>CSV 저장</button>
+      <button id="btnClear">기록 지우기</button>
+      <span id="recCount" style="color:var(--muted);font-size:.9rem">기록 0건</span>
+    </div>
+    <p class="hint">기록 중일 때 받은 값마다 한 줄씩 쌓임. CSV는 엑셀에서 열림.</p>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><strong style="font-size:.95rem">받은 원본 바이트 (최근 40개)</strong>
+      <label><input type="checkbox" id="chkPause"> 멈춤</label></div>
+    <form id="scrForm" class="row" style="margin:8px 0" hidden>
+      <input id="scr" autocomplete="off" aria-label="지금 계기 화면에 보이는 값" placeholder="지금 계기 화면에 보이는 값 (예: 1.523 V DC)" style="flex:1;min-width:200px;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg)">
+      <button>화면 값 보내기</button>
+      <span id="scrSent" style="color:var(--muted);font-size:.85rem"></span>
+    </form>
+    <pre id="log"></pre>
+    <p class="hint">해석값이 계기 화면과 다르면 이 줄들을 복사해서 보내주면 됨.</p>
+  </div>
+</main>
+
+<script>
+/* 블루투스 멀티미터 데이터 해석기
+ * 지원: OWON OW18E (6바이트 프레임), ZOYI ZT-300AB (ZOTEK 형식, XOR 암호화)
+ * 출처: dmm-tools(antoinecellerier) 문서·코드에 정리된 역분석 자료. 실기기 검증 전.
+ * 브라우저와 node 양쪽에서 씀.
+ */
+(function (root) {
+  'use strict';
+
+  function hex(bytes) {
+    return Array.from(bytes, function (b) { return b.toString(16).toUpperCase().padStart(2, '0'); }).join(' ');
+  }
+
+  /* ---------------- OWON OW18E ---------------- */
+  var OWON_PREFIX = ['p', 'n', 'µ', 'm', '', 'k', 'M', 'G'];
+  var OWON_FUNC = [
+    { name: 'DC 전압', unit: 'V', ac: false, dc: true },
+    { name: 'AC 전압', unit: 'V', ac: true },
+    { name: 'DC 전류', unit: 'A', dc: true },
+    { name: 'AC 전류', unit: 'A', ac: true },
+    { name: '저항', unit: 'Ω' },
+    { name: '정전용량', unit: 'F' },
+    { name: '주파수', unit: 'Hz' },
+    { name: '듀티비', unit: '%' },
+    { name: '온도', unit: '°C' },
+    { name: '온도', unit: '°F' },
+    { name: '다이오드', unit: 'V' },
+    { name: '통전(부저)', unit: 'Ω' },
+    { name: 'hFE', unit: '' },
+    { name: 'NCV(비접촉 검전)', unit: '' }
+  ];
+
+  function decodeOwon(b) {
+    if (!b || b.length < 6) return null;
+    var gear = b[0] | (b[1] << 8);
+    var dp = gear & 7;
+    var prefixIdx = (gear >> 3) & 7;
+    var code = (gear >> 6) & 0xF;
+    var status = b[2] | (b[3] << 8);
+    var raw = b[4] | (b[5] << 8);
+    var neg = (raw & 0x8000) !== 0;
+    var mag = raw & 0x7FFF;
+    var f = OWON_FUNC[code] || { name: '알 수 없음(' + code + ')', unit: '' };
+    var prefix = OWON_PREFIX[prefixIdx];
+    var flags = [];
+    if (f.ac) flags.push('AC');
+    if (f.dc) flags.push('DC');
+    if (status & 0x04) flags.push('AUTO');
+    if (status & 0x01) flags.push('HOLD');
+    if (status & 0x02) flags.push('REL');
+    if (status & 0x10) flags.push('MIN');
+    if (status & 0x20) flags.push('MAX');
+    if (status & 0x08) flags.push('배터리부족');
+
+    var value = null, display;
+    if (dp === 7) display = 'OL';
+    else if (dp === 6) display = 'UL';
+    else if (mag === 0x6FFF) display = '----';
+    else if (code === 13 && dp === 0 && mag <= 4) { value = mag; display = '레벨 ' + mag; }
+    else {
+      value = (neg ? -1 : 1) * mag / Math.pow(10, dp);
+      display = (neg ? '-' : '') + (mag / Math.pow(10, dp)).toFixed(dp);
+    }
+    return {
+      meter: 'OWON OW18E',
+      mode: f.name,
+      value: value,
+      display: display,
+      unit: f.unit ? prefix + f.unit : '',
+      flags: flags,
+      markerOk: (b[1] & 0xFC) === 0xF0,
+      raw: hex(b.slice(0, 6))
+    };
+  }
+
+  /* ---------------- ZOYI ZT-300AB (ZOTEK) ---------------- */
+  var ZOTEK_KEY = [0x41, 0x21, 0x73, 0x55, 0xA2, 0xC1, 0x32, 0x71, 0x66, 0xAA,
+                   0x3B, 0xD0, 0xE2, 0xA8, 0x33, 0x14, 0x20, 0x1A, 0xAA, 0xBB];
+  var GLYPH = { 0xEB: '0', 0x0A: '1', 0xAD: '2', 0x8F: '3', 0x4E: '4', 0xC7: '5',
+                0xE7: '6', 0x8A: '7', 0xEF: '8', 0xCF: '9', 0xEE: 'A', 0xE5: 'E',
+                0xE4: 'F', 0x61: 'L', 0x27: 'o', 0x23: 'u', 0x65: 't', 0x04: '-',
+                0x00: ' ', 0x67: 'b', 0xE1: 'C', 0x2F: 'd' };
+  var ZOTEK_TYPE_NAME = { 1: 'ZT-5BQ', 2: 'ZT-5B', 3: 'ZT-300AB', 4: 'ZT-5566' };
+  var ZOTEK_LEN = { 1: 10, 2: 10, 3: 11, 4: 19 };
+
+  function descrambleZotek(b) {
+    var out = new Array(b.length);
+    for (var i = 0; i < b.length; i++) out[i] = b[i] ^ ZOTEK_KEY[i % 20];
+    return out;
+  }
+
+  function isZotek(b) {
+    if (!b || b.length < 3) return false;
+    return ((b[0] ^ ZOTEK_KEY[0]) === 0x5A) && ((b[1] ^ ZOTEK_KEY[1]) === 0xA5);
+  }
+
+  function bit(v, n) { return (v >> n) & 1; }
+
+  function decodeZotek(b) {
+    if (!isZotek(b)) return null;
+    return decodeZotekPlain(descrambleZotek(b), b);
+  }
+
+  /* 계기가 값을 몰아서 보내면 블루투스 묶음(최대 20바이트) 하나에 "앞 값의 꼬리 + 다음 값"이 같이 옴.
+   * 열쇠는 묶음 안 위치 기준이라 묶음째 풀고, 그 안에서 5A A5 로 시작하는 온전한 값을 찾음.
+   * (실기기 ZT-300AB 에서 확인: 20바이트 + 13바이트로 나뉘어 옴)
+   * ponytail: 두 묶음에 걸쳐 잘린 값은 버림. 같은 값이 초당 3번 오므로 문제없음. 한 값도 놓치면 안 되면 묶음을 이어 붙이는 버퍼 필요 */
+  function findZotekFrame(b) {
+    var p = descrambleZotek(b);
+    for (var i = p.length - 3; i >= 0; i--) {
+      var len = ZOTEK_LEN[p[i + 2]];
+      if (p[i] === 0x5A && p[i + 1] === 0xA5 && len && i + len <= p.length) return p.slice(i, i + len);
+    }
+    return null;
+  }
+
+  function decodeZotekPlain(p, b) {
+    var type = p[2];
+    var res = { meter: 'ZOYI ' + (ZOTEK_TYPE_NAME[type] || ('type ' + type)), type: type,
+                plain: hex(p), raw: hex(b) };
+    if (!ZOTEK_LEN[type] || p.length < ZOTEK_LEN[type]) {
+      res.error = '패킷 길이 부족 또는 모르는 형식';
+      return res;
+    }
+    if (type === 4) { res.error = 'ZT-5566 형식은 아직 해석 안 함'; return res; }
+
+    // 숫자 4자리 (형식 1~3 공통)
+    var g = [
+      (p[3] & 0xF0) | (p[4] & 0x0F),
+      (p[4] & 0xF0) | (p[5] & 0x0F),
+      (p[5] & 0xF0) | (p[6] & 0x0F),
+      (p[6] & 0xF0) | (p[7] & 0x0F)
+    ];
+    var chars = g.map(function (x) { var c = GLYPH[x & 0xEF]; return c === undefined ? '?' : c; });
+    var neg = bit(p[3], 4) === 1;
+    // 소수점 위치: 해당 자리 앞에 점
+    var dpBefore = 0;
+    if (bit(p[6], 4)) dpBefore = 3;
+    if (bit(p[5], 4)) dpBefore = 2;
+    if (bit(p[4], 4)) dpBefore = 1; // 여러 개면 왼쪽 우선(V1 방식)
+
+    var text = chars.join('');
+    var value = null, display;
+    if (chars[2] === 'L' || text.indexOf('L') >= 0) display = 'OL';
+    else if (chars[0] === 'A' && text.indexOf('u') >= 0) display = 'AUTO(대기)';
+    else if (text.indexOf('E') >= 0 && text.indexOf('F') >= 0) display = 'EF (NCV)';
+    else if (/^[ \-]+$/.test(text) && text.indexOf('-') >= 0) display = text.trim();
+    else if (/^[0-9 ]+$/.test(text)) {
+      var digits = chars.map(function (c) { return c === ' ' ? '0' : c; }).join('');
+      var s = dpBefore ? digits.slice(0, dpBefore) + '.' + digits.slice(dpBefore) : digits;
+      value = (neg ? -1 : 1) * parseFloat(s);
+      // 앞쪽 0 정리 (소수점 앞 한 자리는 남김)
+      var shown = s.replace(/^0+(?=\d)/, '');
+      display = (neg ? '-' : '') + shown;
+    } else display = text;
+
+    var flags = [], unit = '', mode = '';
+    if (type === 3) {
+      var b3 = p[3], b7 = p[7], b8 = p[8], b9 = p[9], b10 = p[10];
+      if (bit(b8, 3)) flags.push('AC');
+      if (bit(b9, 6)) flags.push('DC');
+      if (bit(b10, 0)) flags.push('AUTO');
+      if (bit(b10, 1)) flags.push('MANUAL');
+      if (bit(b7, 4)) flags.push('HOLD');
+      if (bit(b3, 1)) flags.push('REL(Δ)');
+      if (bit(b8, 1)) flags.push('MIN');
+      if (bit(b8, 0)) flags.push('MAX');
+      if (bit(b3, 0)) flags.push('배터리부족');
+      if (bit(b3, 2)) flags.push('BT');
+
+      var pre = '';
+      if (bit(b9, 4)) { unit = 'V'; if (bit(b9, 5)) pre = 'm'; mode = '전압'; }
+      else if (bit(b9, 7)) { unit = 'A'; if (bit(b10, 3)) pre = 'm'; else if (bit(b10, 2)) pre = 'µ'; mode = '전류'; }
+      else if (bit(b9, 1)) { unit = 'Ω'; if (bit(b9, 3)) pre = 'M'; else if (bit(b9, 2)) pre = 'k'; mode = '저항'; }
+      else if (bit(b9, 0)) { unit = 'Hz'; if (bit(b9, 3)) pre = 'M'; else if (bit(b9, 2)) pre = 'k'; mode = '주파수'; }
+      else if (bit(b8, 4)) { unit = 'F'; if (bit(b8, 7)) pre = 'n'; else if (bit(b8, 5)) pre = 'µ'; else if (bit(b8, 6)) pre = 'm'; mode = '정전용량'; }
+      else if (bit(b8, 2)) { unit = '%'; mode = '듀티비'; }
+      else if (bit(b7, 6)) { unit = '°C'; mode = '온도'; }
+      else if (bit(b7, 5)) { unit = '°F'; mode = '온도'; }
+      unit = pre + unit;
+      if (bit(b7, 7)) mode = '다이오드';
+      if (bit(b3, 3)) mode = '통전(부저)';
+      if (mode === '전압' || mode === '전류') mode = (flags.indexOf('AC') >= 0 ? 'AC ' : flags.indexOf('DC') >= 0 ? 'DC ' : '') + mode;
+      if (!mode && display.indexOf('EF') === 0) mode = 'NCV(비접촉 검전)';
+    } else {
+      res.note = '이 형식의 표시 기호(단위·AC/DC)는 해석 안 함. 숫자만 표시';
+    }
+    res.mode = mode || '-';
+    res.value = value;
+    res.display = display;
+    res.unit = unit;
+    res.flags = flags;
+    res.digits = text;
+    return res;
+  }
+
+  /* ---------------- 자동 판별 ---------------- */
+  function decodeAuto(bytes) {
+    var b = Array.from(bytes);
+    if (isZotek(b)) return decodeZotek(b);
+    var f = findZotekFrame(b);
+    if (f) return decodeZotekPlain(f, b);
+    if (b.length >= 6) {
+      // OWON 도 몰아 보낼 때 묶음에 "앞 값 꼬리 + 값들"이 섞여 옴(실기기 확인: 20바이트·8바이트 묶음).
+      // 표식(둘째 바이트 F0~F3, 넷째 바이트 00)이 맞는 마지막 온전한 6바이트를 읽음. 못 찾으면 앞 6바이트 그대로
+      for (var i = b.length - 6; i >= 0; i--) {
+        if ((b[i + 1] & 0xFC) === 0xF0 && b[i + 3] === 0x00) return decodeOwon(b.slice(i, i + 6));
+      }
+      return decodeOwon(b);
+    }
+    return { meter: '알 수 없음', error: '바이트 수 부족(' + b.length + ')', raw: hex(b) };
+  }
+
+  var api = { decodeAuto: decodeAuto, decodeOwon: decodeOwon, decodeZotek: decodeZotek,
+              descrambleZotek: descrambleZotek, isZotek: isZotek, hex: hex };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.DMM = api;
+})(this);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var SERVICE = 0xfff0;
+  var $ = function (id) { return document.getElementById(id); };
+  var device = null, chars = [], allChars = [], recording = false, rows = [], logLines = [], demoTimer = null;
+
+  if (!navigator.bluetooth) {
+    $('support').textContent = '이 브라우저는 웹 블루투스를 지원 안 함. 안드로이드나 PC의 크롬(또는 엣지)에서 열어야 함. 아이폰은 안 됨.';
+    $('btnConnect').disabled = true;
+  } else if (!window.isSecureContext) {
+    $('support').textContent = '보안 연결(https 또는 localhost)이 아니라서 블루투스가 막힐 수 있음.';
+  }
+
+  // PC에서 serve.py 로 열었을 때만: 받은 값을 서버로 보내 frames.jsonl 에 쌓음
+  var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  function send(o) {
+    if (LOCAL) fetch('/log', { method: 'POST', body: JSON.stringify(o) }).catch(function () {});
+  }
+  // 서버 -> 페이지 명령 (serve.py 의 POST /cmd 로 넣은 것). 답은 send() 로 frames.jsonl 에 쌓임
+  function info() {
+    return { t: new Date().toISOString(), reply: 'info', connected: !!(device && device.gatt.connected), name: device && device.name,
+      chars: allChars.map(function (c) { var p = c.properties; return { uuid: c.uuid, notify: p.notify, indicate: p.indicate, read: p.read, write: p.write, writeNoResp: p.writeWithoutResponse }; }) };
+  }
+  function onCmd(c) {
+    var reply = function (o) { o.t = new Date().toISOString(); o.reply = c.cmd; send(o); };
+    if (c.cmd === 'say') { $('srvMsg').textContent = c.text || ''; reply({ ok: true }); }
+    else if (c.cmd === 'reload') location.reload();
+    else if (c.cmd === 'info') send(info());
+    else if (c.cmd === 'item') { nextItem(c.name); reply({ ok: true }); }          // 점검 항목 이름 넣기 (음성 대신)
+    else if (c.cmd === 'feed') { handleBytes(String(c.hex).trim().split(/\s+/).map(function (h) { return parseInt(h, 16); })); reply({ ok: true }); } // 계기 없이 값 넣어 보기
+    else if (c.cmd === 'items') { if (Array.isArray(c.set)) { items = c.set; saveItems(); } reply({ items: items, verdicts: items.map(function (it) { return verdict(it, false); }) }); }
+    else if (c.cmd === 'write') {
+      // 계기로 바이트 보내기. uuid 를 안 주면 쓰기 가능한 첫 특성
+      var want = (c.uuid || '').toLowerCase();
+      var ch = allChars.filter(function (x) { return want ? x.uuid.indexOf(want) >= 0 : (x.properties.write || x.properties.writeWithoutResponse); })[0];
+      var bytes = String(c.hex || '').trim().split(/\s+/).map(function (h) { return parseInt(h, 16); });
+      if (!ch) reply({ ok: false, error: '쓸 수 있는 특성이 없음(연결 안 됐거나 uuid 틀림)' });
+      else if (!bytes.length || bytes.some(function (b) { return !(b >= 0 && b <= 255); })) reply({ ok: false, error: 'hex 값이 잘못됨' });
+      else ch.writeValue(new Uint8Array(bytes)).then(function () { reply({ ok: true, uuid: ch.uuid, hex: DMM.hex(bytes) }); },
+                                                    function (e) { reply({ ok: false, error: String(e && e.message || e) }); });
+    } else reply({ ok: false, error: '모르는 명령' });
+  }
+  if (LOCAL) new EventSource('/events').onmessage = function (e) {
+    try { onCmd(JSON.parse(e.data)); } catch (err) { send({ t: new Date().toISOString(), reply: 'error', error: String(err), data: e.data }); }
+  };
+
+  $('scrForm').hidden = !LOCAL;
+  $('scrForm').onsubmit = function (e) {
+    e.preventDefault();
+    var v = $('scr').value.trim();
+    if (!v) return;
+    send({ t: new Date().toISOString(), note: v });
+    $('scr').value = '';
+    $('scrSent').textContent = '보냄: ' + v;
+  };
+
+  function setStatus(t, cls) { var s = $('status'); s.textContent = t; s.className = cls || ''; send({ t: new Date().toISOString(), status: t }); }
+
+  function show(r) {
+    $('meter').textContent = r.meter || '-';
+    $('mode').textContent = r.mode || '-';
+    $('value').firstChild.nodeValue = r.error ? '해석 불가' : (r.display || '----');
+    $('unit').textContent = r.unit || '';
+    $('flags').innerHTML = '';
+    (r.flags || []).forEach(function (f) { var s = document.createElement('span'); s.textContent = f; $('flags').appendChild(s); });
+    var notes = [];
+    if (r.error) notes.push(r.error);
+    if (r.note) notes.push(r.note);
+    if (r.meter === 'OWON OW18E' && r.markerOk === false) notes.push('표식 바이트가 예상과 다름. 해석이 틀릴 수 있음');
+    $('note').textContent = notes.join(' · ');
+  }
+
+  function addLog(bytes, r) {
+    if ($('chkPause').checked) return;
+    var t = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+    var line = t + '  ' + DMM.hex(bytes) + (r.plain ? '\n          해독: ' + r.plain : '') + '\n          → ' + (r.display || r.error || '') + ' ' + (r.unit || '');
+    logLines.unshift(line);
+    if (logLines.length > 40) logLines.length = 40;
+    $('log').textContent = logLines.join('\n');
+  }
+
+  function handleBytes(bytes) {
+    var r = DMM.decodeAuto(bytes);
+    send({ t: new Date().toISOString(), demo: !!demoTimer, raw: DMM.hex(bytes), plain: r.plain, mode: r.mode, display: r.display, unit: r.unit, flags: r.flags, error: r.error });
+    addLog(bytes, r);
+    if (r.meter === '알 수 없음') return; // 묶음에서 잘려 나온 꼬리 조각: 원본 칸에만 남기고 큰 숫자는 그대로 둠
+    show(r);
+    feed(r);
+    if (recording) {
+      rows.push([new Date().toISOString(), r.meter || '', r.mode || '', r.value === null || r.value === undefined ? '' : r.value, r.display || '', r.unit || '', (r.flags || []).join(' '), DMM.hex(bytes)]);
+      $('recCount').textContent = '기록 ' + rows.length + '건';
+      $('btnCsv').disabled = false;
+    }
+  }
+
+  function onNotify(e) {
+    var dv = e.target.value;
+    handleBytes(Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
+  }
+
+  // 블루투스 요청이 답 없이 멈추는 일이 있어(실기기에서 다시 연결할 때 겪음) 시간 제한을 둠
+  function limit(ms, p) {
+    return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('계기가 ' + ms / 1000 + '초 동안 답이 없음')); }, ms); })]);
+  }
+
+  // 폰: 연결돼 있는 동안 화면이 꺼지지 않게 함 (화면이 꺼지면 블루투스·음성이 멈춤)
+  function keepAwake() {
+    if (navigator.wakeLock && device && device.gatt.connected && document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(function () {});
+  }
+  document.addEventListener('visibilitychange', keepAwake); // 다른 앱 갔다 오면 풀리므로 다시 검
+
+  async function connect() {
+    stopDemo();
+    $('btnConnect').disabled = true;
+    try {
+      var opts = $('chkAll').checked
+        ? { acceptAllDevices: true, optionalServices: [SERVICE] }
+        : { filters: [{ namePrefix: 'BDM' }, { namePrefix: 'Bluetooth DMM' }, { namePrefix: 'ZY' }, { services: [SERVICE] }], optionalServices: [SERVICE] };
+      setStatus('기기 고르는 창을 기다리는 중…');
+      device = await navigator.bluetooth.requestDevice(opts);
+      var trying = true;
+      device.ongattserverdisconnected = function () {
+        if (trying) return; // 연결 시도 중 끊김은 아래 다시 시도가 처리
+        setStatus('연결 끊김 (' + (device && device.name || '') + ')', 'bad');
+        $('btnDisconnect').disabled = true; $('btnConnect').disabled = false;
+      };
+      setStatus('연결 중… ' + (device.name || ''));
+      // 연결 직후 바로 끊기는 일이 흔함(직전 연결이 덜 정리됐을 때 등) → 몇 번 다시 시도
+      var list;
+      for (var attempt = 1; ; attempt++) {
+        try {
+          list = await limit(8000, (async function () {
+            var server = await device.gatt.connect();
+            var svc = await server.getPrimaryService(SERVICE);
+            return await svc.getCharacteristics();
+          })());
+          break;
+        } catch (e) {
+          try { device.gatt.disconnect(); } catch (_) {}
+          if (attempt >= 4) throw e;
+          setStatus('연결이 바로 끊겨서 다시 시도 중… (' + attempt + '/3)');
+          await new Promise(function (ok) { setTimeout(ok, 1000); });
+        }
+      }
+      chars = []; allChars = list;
+      send(info());
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        if (c.properties.notify || c.properties.indicate) {
+          c.addEventListener('characteristicvaluechanged', onNotify);
+          await limit(8000, c.startNotifications());
+          chars.push(c);
+        }
+      }
+      if (!chars.length) throw new Error('알림(notify) 특성을 못 찾음');
+      trying = false;
+      keepAwake();
+      setStatus('연결됨: ' + (device.name || '이름 없음') + ' · 데이터 기다리는 중', 'ok');
+      $('btnDisconnect').disabled = false; $('btnConnect').disabled = true;
+    } catch (err) {
+      $('btnConnect').disabled = false; $('btnDisconnect').disabled = true;
+      try { if (device) { device.ongattserverdisconnected = null; device.gatt.disconnect(); } } catch (_) {}
+      var msg = String(err && err.message || err);
+      if (/cancel/i.test(msg)) setStatus('기기 선택을 취소함');
+      else if (/permissions policy|disallowed|not allowed/i.test(msg)) setStatus('이 화면 안에서는 블루투스가 막혀 있음. 파일을 크롬에서 직접 열어야 함. (' + msg + ')', 'bad');
+      else setStatus('연결 실패: ' + msg, 'bad');
+    }
+  }
+
+  function disconnect() {
+    if (device && device.gatt.connected) device.gatt.disconnect();
+  }
+
+  // 예제 데이터: 계기 없이 화면 동작 확인용
+  var DEMO = [
+    [98,240,4,0,147,49],
+    [0x2B,0xF1,0x04,0x00,0x56,0x09],
+    [0x1B,0x84,0x70,0x41,0x08,0x5C,0x7D,0x7F,0x66,0xFA,0x3A],
+    [0x1b,0x84,0x70,0xb1,0x49,0x6a,0x9f,0x3c,0x66,0xaa,0x3b],
+    [0xE7,0xF2,0x00,0x00,0x00,0x00]
+  ];
+  function startDemo() {
+    if (demoTimer) { stopDemo(); return; }
+    var i = 0;
+    $('btnDemo').textContent = '예제 멈추기';
+    setStatus('예제 데이터 재생 중 (실제 계기 아님)');
+    demoTimer = setInterval(function () { handleBytes(DEMO[i++ % DEMO.length]); }, 1200);
+    handleBytes(DEMO[i++]);
+  }
+  function stopDemo() {
+    if (!demoTimer) return;
+    clearInterval(demoTimer); demoTimer = null;
+    $('btnDemo').textContent = '예제 데이터로 화면 보기';
+    setStatus('연결 안 됨');
+  }
+
+  function saveCsv(prefix, head, lines) {
+    var esc = function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var text = '﻿' + [head].concat(lines).map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    a.download = prefix + '_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function toCsv() {
+    saveCsv('multimeter', ['시각(UTC)', '기종', '기능', '값', '표시', '단위', '표시기호', '원본바이트'], rows);
+  }
+
+  /* ---------------- 통전 점검 기록 ----------------
+   * 항목 하나 = 이름 하나. 그 이름이 "지금 재는 것"인 동안 들어온 저항값 중 가장 낮은 값을 남김.
+   * 다음 이름이 들어오면 앞 항목이 확정됨. 저항값이 한 번도 안 들어왔으면 끊김.
+   * 새로 고침·탭 닫힘에도 안 날아가게 브라우저 저장소(localStorage)에 둠. */
+  var items = [];
+  try { items = JSON.parse(localStorage.getItem('chkItems') || '[]'); } catch (_) {}
+  var OHM = { 'mΩ': 1e-3, 'Ω': 1, 'kΩ': 1e3, 'MΩ': 1e6 };
+
+  function verdict(it, isLast) {
+    if (it.minOhm === null) return isLast ? '재는 중' : '끊김';
+    return it.minOhm <= Number($('thr').value) ? '통전' : '끊김';
+  }
+  function renderItems() {
+    var tb = $('chkTable').tBodies[0];
+    if (tb.contains(document.activeElement)) return; // 이름 고치는 중이면 건드리지 않음
+    tb.innerHTML = '';
+    for (var i = items.length - 1; i >= 0; i--) (function (it, i) { // 최근 것이 위
+      var tr = tb.insertRow(), v = verdict(it, i === items.length - 1);
+      var cell = function (text, cls) { var td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; return td; };
+      cell(i + 1, 'num');
+      var name = cell(it.name, 'name');
+      name.contentEditable = 'true';
+      name.onblur = function () { it.name = name.textContent.trim() || it.name; saveItems(); };
+      name.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); name.blur(); } };
+      cell(v, v === '통전' ? 'ok' : v === '끊김' ? 'bad' : '');
+      cell(it.minOhm === null ? (v === '끊김' ? '값 없음(OL)' : '') : it.last, 'num');
+      cell(new Date(it.t).toLocaleTimeString('ko-KR', { hour12: false }));
+      var del = document.createElement('button');
+      del.textContent = '×'; del.setAttribute('aria-label', (i + 1) + '번 줄 지우기');
+      del.onclick = function () { keepUndo(); items.splice(i, 1); saveItems(); };
+      tr.insertCell().appendChild(del);
+    })(items[i], i);
+  }
+  function saveItems() {
+    try { localStorage.setItem('chkItems', JSON.stringify(items)); } catch (_) {}
+    renderItems();
+  }
+  var undoSnap = null, undoTimer = null;
+  function keepUndo() { // 지우기 전 상태를 잠깐 들고 있다가 [되돌리기]
+    undoSnap = JSON.stringify(items);
+    $('btnChkUndo').hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(function () { undoSnap = null; $('btnChkUndo').hidden = true; }, 8000);
+  }
+  function nextItem(name) {
+    name = String(name || '').trim().replace(/[.。]$/, '');
+    if (!name) return;
+    var prev = items[items.length - 1];
+    if (prev) send({ t: new Date().toISOString(), done: prev, verdict: verdict(prev, false) });
+    items.push({ name: name, t: new Date().toISOString(), minOhm: null, last: '' });
+    saveItems();
+  }
+  function feed(r) { // 받은 값 하나를 지금 항목에 반영
+    var it = items[items.length - 1], k = OHM[r.unit];
+    if (!it || !k || typeof r.value !== 'number') return;
+    var ohm = r.value * k;
+    if (it.minOhm === null || ohm < it.minOhm) { it.minOhm = ohm; it.last = r.display + ' ' + r.unit; saveItems(); }
+  }
+
+  $('nameForm').onsubmit = function (e) { e.preventDefault(); nextItem($('nameIn').value); $('nameIn').value = ''; };
+  $('thr').onchange = renderItems;
+  $('btnChkUndo').onclick = function () { if (undoSnap) { items = JSON.parse(undoSnap); undoSnap = null; this.hidden = true; saveItems(); } };
+  $('btnChkClear').onclick = function () { if (items.length) { keepUndo(); items = []; saveItems(); } };
+  $('btnChkCsv').onclick = function () {
+    saveCsv('continuity', ['번호', '이름', '판정', '가장 낮은 저항(Ω)', '표시', '시각'], items.map(function (it, i) {
+      return [i + 1, it.name, verdict(it, false), it.minOhm === null ? '' : it.minOhm, it.last, new Date(it.t).toLocaleString('ko-KR', { hour12: false })];
+    }));
+  };
+  renderItems();
+
+  // 음성: 크롬 내장 음성 인식(인터넷 필요). 말 한 마디가 끝날 때마다 그게 다음 항목 이름이 됨
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, micOn = false;
+  function micMsg(t) { $('micState').textContent = t; }
+  function setMic(on) {
+    micOn = on;
+    $('btnMic').textContent = on ? '음성 듣기 멈춤' : '음성 듣기 시작';
+    if (!on) { if (rec) rec.stop(); return; }
+    rec = new SR();
+    rec.lang = 'ko-KR'; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = function (e) {
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var txt = e.results[i][0].transcript.trim();
+        if (!e.results[i].isFinal) { micMsg('듣는 중: ' + txt); continue; }
+        if (/^(취소|지워)[.\s]*$/.test(txt)) {
+          if (items.length) { keepUndo(); items.pop(); saveItems(); }
+          micMsg('방금 항목을 지움');
+        } else { nextItem(txt); micMsg('들은 말: ' + txt); }
+      }
+    };
+    rec.onerror = function (e) {
+      if (e.error === 'no-speech' || e.error === 'aborted') return; // 조용하면 나는 것. 아래 onend 가 다시 켬
+      setMic(false);
+      micMsg(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '마이크 권한이 막혀 있음. 주소창 왼쪽 자물쇠에서 마이크를 허용해야 함'
+        : e.error === 'audio-capture' ? '마이크를 못 찾음. PC에 마이크(헤드셋)가 꽂혀 있는지 확인'
+        : e.error === 'network' ? '음성 인식은 인터넷이 필요함. 연결 확인' : '음성 인식 오류: ' + e.error);
+    };
+    rec.onend = function () { if (micOn) { try { rec.start(); } catch (_) {} } }; // 크롬은 조용하면 스스로 멈춤 → 다시 켬
+    rec.start();
+    micMsg('듣는 중. 점검할 곳 이름을 말하면 됨');
+  }
+  if (!SR) { $('btnMic').disabled = true; micMsg('이 브라우저는 음성 인식을 지원 안 함. 이름을 직접 입력'); }
+  $('btnMic').onclick = function () { setMic(!micOn); };
+
+  $('btnConnect').onclick = connect;
+  $('btnDisconnect').onclick = disconnect;
+  $('btnDemo').onclick = startDemo;
+  $('btnRec').onclick = function () { recording = !recording; this.textContent = recording ? '기록 멈춤' : '기록 시작'; };
+  $('btnCsv').onclick = toCsv;
+  $('btnClear').onclick = function () { rows = []; $('recCount').textContent = '기록 0건'; $('btnCsv').disabled = true; };
+})();
+</script>
+</body>
+</html>
