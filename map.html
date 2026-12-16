@@ -197,8 +197,8 @@ const PINFN={
  ULN2003:["IN1","IN2","IN3","IN4","IN5","IN6","IN7","GND","COM","OUT7","OUT6","OUT5","OUT4","OUT3","OUT2","OUT1"],
  LM358:["OUT1","IN1−","IN1+","GND","IN2+","IN2−","OUT2","VCC"]
 };
-const NPINS={sot6:6,soic8:8,soic16:16,soic28:28,tssop20:20}, NDEF={chip:2,led:2,polcap:2,xtal:4,hole:1,other:2};
-const KINDS={chip:"칩 R·C",other:"기타",conn:"커넥터·헤더",terminal:"단자대",led:"LED",polcap:"극성 C",xtal:"크리스털",ssr:"SSR",hole:"고정홀",sot6:"IC 6핀",soic8:"IC 8핀",soic16:"IC 16핀",tssop20:"IC 20핀",soic28:"IC 28핀"};
+const NPINS={sot6:6,soic8:8,soic14:14,soic16:16,soic28:28,tssop20:20}, NDEF={chip:2,led:2,polcap:2,xtal:4,hole:1,other:2};
+const KINDS={chip:"칩 R·C",other:"기타",conn:"커넥터·헤더",terminal:"단자대",led:"LED",polcap:"극성 C",xtal:"크리스털",ssr:"SSR",hole:"고정홀",sot6:"IC 6핀",soic8:"IC 8핀",soic14:"IC 14핀",soic16:"IC 16핀",tssop20:"IC 20핀",soic28:"IC 28핀"};
 let BOARDS=[], B=null, W=1400, H=1027, PARTS=[], sel=null, anchor=null, mode="beep";
 let meta={facts:[],todo:[],names:{},pin1:{},pin1ok:{},pinpos:{},boxes:{},parts:{}}, checks={}, calib=null, pulse=false;
 // ---- 사람이 고친 부품: meta.parts[원래 키] = {ref, label, kind, n, hidden, box}. 원래 키는 parts.json 순번이라 안 바뀐다.
