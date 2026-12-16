@@ -1027,13 +1027,19 @@ function onBytes(bytes){
 }
 // 대고 떼기 감지: 저항 값이 숫자로 나왔다가 OL 로 돌아오면 그 사이 가장 낮은 값(과 그 원래 바이트)을 넘긴다.
 // 차례로 훑기(sw)와 단추로 골라 둔 핀(armed)이 같이 쓴다
-let probe={touch:false,ohm:Infinity,raw:""}, armed=null;
-const probeReset=()=>{probe={touch:false,ohm:Infinity,raw:""};};
+// 뗐다고 보는 것은 OL 이 RELEASE_MS 동안 이어졌을 때. MΩ 같은 큰 값은 대고 있는 동안에도 숫자↔OL 을 깜빡여서,
+// OL 한 번에 떼었다고 보면 대고 있는 핀을 적고 다음 핀까지 넘어간다(2026-12-16 DJP2 15·16번).
+// ponytail: 고정 0.7초. 계기가 값을 드물게 보내거나 깜빡임이 더 길면 늘릴 것
+const RELEASE_MS=700;
+let probe={touch:false,ohm:Infinity,raw:"",olSince:0}, armed=null;
+const probeReset=()=>{probe={touch:false,ohm:Infinity,raw:"",olSince:0};};
 function probeSample(ohm,raw){
-  if(ohm!==null){probe.touch=true; if(ohm<probe.ohm){probe.ohm=ohm; probe.raw=raw;} return;}
+  if(ohm!==null){probe.touch=true; probe.olSince=0; if(ohm<probe.ohm){probe.ohm=ohm; probe.raw=raw;} return;}
   if(!probe.touch) return;
+  const now=Date.now(); probe.olSince||=now;
+  if(now-probe.olSince<RELEASE_MS) return;
   const got={r:probe.ohm<=thr()?"beep":"open",ohm:probe.ohm,raw:probe.raw}; probeReset();
-  if(sw) swRecord(got.r,got);
+  if(sw){if(!sw.done) swRecord(got.r,got);}
   else if(armed&&anchor) commitPin(armed,got.r,got);
 }
 // 기록할 때 소리: 삐 = 높은 음, 안 울림 = 낮은 음 (화면을 안 봐도 무엇으로 적혔는지 알게)
@@ -1074,12 +1080,17 @@ function swRecord(r,got){   // got(계기 값) 이 없으면 화면을 눌러 �
   const word=r==="beep"?"삐":"끊김";
   $("swLast").textContent=`방금: ${id} ${word}${got?` (${fmtOhm(got.ohm)})`:""}`;
   probeReset(); sw.i++;
-  if(sw.i>=sw.todo.length){const p=sw.part, b=sw.beeps; swStop(`${p} 훑기 끝: 삐 ${b.length}개${b.length?` (${b.join("·")}번)`:""}`); say(`끝. 삐 ${b.length}개`); return;}
+  if(sw.i>=sw.todo.length){   // 끝: 결과를 띄워 두고, 화면을 누르면 닫는다
+    const b=sw.beeps, txt=b.length?`이어진 핀 ${b.length}개: ${b.join("·")}번`:"이어진 핀 없음";
+    sw.done=`${sw.part} 훑기 끝 (기준 ${anchor}): ${txt}`;
+    $("swPin").textContent="끝"; $("swProg").textContent=`${sw.part} ${sw.todo.length}핀`; $("swLast").textContent=txt; $("swVal").textContent="화면을 누르면 닫습니다";
+    say(`${sw.part} 끝. ${b.length?`이어진 핀 ${b.length}개. ${b.join(", ")}번`:"이어진 핀 없음"}`); return;
+  }
   swShow(); say(`${word}. ${pinNo(sw.todo[sw.i])}번`);
 }
 function swBack(){
   if(!sw||!sw.hist.length) return;
-  const h=sw.hist.pop(); if(h.beep) sw.beeps.pop();
+  const h=sw.hist.pop(); if(h.beep) sw.beeps.pop(); sw.done=null;
   if(h.prev) saveCheck(h.prev); else delCheck(h.k);
   sw.i--; probeReset(); $("swLast").textContent=`${sw.todo[sw.i]} 기록을 지웠습니다. 다시 재세요`;
   swShow(); say(`다시 ${pinNo(sw.todo[sw.i])}번`);
@@ -1089,9 +1100,9 @@ function swStop(msg){
   if(msg) $("status").textContent=msg;
   render();
 }
-$("sw").addEventListener("click",()=>{if(sw&&!probe.touch) swRecord("open");});   // 리드가 닿아 있는 동안은 무시(떼면 저절로 적힘)
+$("sw").addEventListener("click",()=>{if(!sw) return; if(sw.done) swStop(sw.done); else if(!probe.touch) swRecord("open");});   // 리드가 닿아 있는 동안은 무시(떼면 저절로 적힘)
 $("swBack").addEventListener("click",e=>{e.stopPropagation(); swBack();});
-$("swStop").addEventListener("click",e=>{e.stopPropagation(); swStop();});
+$("swStop").addEventListener("click",e=>{e.stopPropagation(); swStop(sw?.done);});
 // 블루투스 요청이 답 없이 멈추는 일이 있어 시간 제한을 둔다(계기 시험 페이지와 같은 방식)
 const limit=(ms,p)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(`계기가 ${ms/1000}초 동안 답이 없음`)),ms))]);
 const keepAwake=()=>{if(navigator.wakeLock&&meterOn&&document.visibilityState==="visible") navigator.wakeLock.request("screen").catch(()=>{});};
