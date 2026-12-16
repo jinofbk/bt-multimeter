@@ -35,6 +35,9 @@
   td.name { white-space:normal; min-width:8em; }
   td.ok { color:var(--ok); font-weight:600; } td.bad { color:var(--bad); font-weight:600; }
   td button { min-height:32px; padding:2px 10px; }
+  tr.curRow td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .big2 { font-size:1.15rem; font-weight:600; margin:10px 0; }
+  button.wide { flex:1; min-height:64px; font-size:1.1rem; font-weight:600; }
 </style>
 </head>
 <body>
@@ -62,15 +65,36 @@
 
   <div class="card">
     <strong style="font-size:.95rem">통전 점검 기록</strong>
-    <p class="hint">이름을 말함 → 리드를 댐 → 다음 이름을 말하면 앞의 것이 확정됨. 그동안 잰 값 중 가장 낮은 저항으로 판정함. "취소"라고 말하면 방금 항목을 지움.</p>
+    <label style="margin-top:8px">방식
+      <select id="chkMode" class="in">
+        <option value="after">재고 나서 이름 말하기 (삑 울린 것만 기록)</option>
+        <option value="list">목록 순서대로 (말 없이 넘어감)</option>
+        <option value="first">이름 먼저 말하고 재기</option>
+      </select>
+    </label>
+    <p class="big2" id="curLine" aria-live="polite"></p>
+    <div id="listTools" hidden>
+      <div class="row">
+        <button id="btnSkip" class="wide">안 울림 · 다음</button>
+        <button id="btnPrev">이전 줄 다시</button>
+      </div>
+      <details style="margin-top:8px">
+        <summary class="hint" style="cursor:pointer">목록 붙여 넣기 (한 줄에 하나)</summary>
+        <textarea id="listIn" class="in" rows="5" aria-label="점검 목록" placeholder="U4.1 - U1.11&#10;R5.1 - GND&#10;..." style="width:100%;margin-top:6px"></textarea>
+        <button id="btnListAdd" style="margin-top:6px">목록에 넣기</button>
+      </details>
+    </div>
     <div class="row" style="margin-top:8px">
       <button id="btnMic" class="primary">음성 듣기 시작</button>
       <form id="nameForm" class="row" style="flex:1">
         <input id="nameIn" class="in" autocomplete="off" aria-label="점검 항목 이름" placeholder="이름 직접 입력 (음성 대신)" style="flex:1;min-width:140px">
-        <button>다음 항목</button>
+        <button>넣기</button>
       </form>
     </div>
-    <label style="margin-top:8px">통전 판정 기준 <input id="thr" class="in" type="number" min="0" value="50" style="width:5.5em"> Ω 이하면 통전</label>
+    <div class="row" style="margin-top:8px">
+      <label>통전 판정 기준 <input id="thr" class="in" type="number" min="0" value="50" style="width:5.5em"> Ω 이하</label>
+      <label><input type="checkbox" id="chkSpeak" checked> 이름 소리로 읽어 주기</label>
+    </div>
     <p class="hint" id="micState" aria-live="polite"></p>
     <div class="tablewrap">
       <table id="chkTable">
@@ -359,7 +383,9 @@
     else if (c.cmd === 'info') send(info());
     else if (c.cmd === 'item') { nextItem(c.name); reply({ ok: true }); }          // 점검 항목 이름 넣기 (음성 대신)
     else if (c.cmd === 'feed') { handleBytes(String(c.hex).trim().split(/\s+/).map(function (h) { return parseInt(h, 16); })); reply({ ok: true }); } // 계기 없이 값 넣어 보기
-    else if (c.cmd === 'items') { if (Array.isArray(c.set)) { items = c.set; saveItems(); } reply({ items: items, verdicts: items.map(function (it) { return verdict(it, false); }) }); }
+    else if (c.cmd === 'mode') { $('chkMode').value = c.value; $('chkMode').onchange(); reply({ ok: true, mode: mode() }); } // 점검 방식 바꾸기: after·list·first
+    else if (c.cmd === 'skip') { skipItem(); reply({ ok: true }); }               // 목록 방식의 [안 울림 · 다음]
+    else if (c.cmd === 'items') { if (Array.isArray(c.set)) { items = c.set; pending = null; fixCur(); saveItems(); } reply({ mode: mode(), cur: cur, items: items.map(function (it) { return it.name + '=' + finalVerdict(it) + (it.last ? '(' + it.last + ')' : ''); }) }); }
     else if (c.cmd === 'write') {
       // 계기로 바이트 보내기. uuid 를 안 주면 쓰기 가능한 첫 특성
       var want = (c.uuid || '').toLowerCase();
@@ -539,23 +565,54 @@
   }
 
   /* ---------------- 통전 점검 기록 ----------------
-   * 항목 하나 = 이름 하나. 그 이름이 "지금 재는 것"인 동안 들어온 저항값 중 가장 낮은 값을 남김.
-   * 다음 이름이 들어오면 앞 항목이 확정됨. 저항값이 한 번도 안 들어왔으면 끊김.
+   * 항목 = { name, t(확정 시각), minOhm(가장 낮은 저항 Ω, 없으면 null), last(그때 화면 글자), done(확정 여부) }
+   * 방식 셋 (화면의 "방식"에서 고름):
+   *   first : 이름을 먼저 말하고(치고) 잼. 다음 이름이 오면 앞 항목 확정
+   *   after : 삑 울린 것만 기록. 리드를 떼면 마이크가 한 번 켜져 이름을 받음 (폰용: 계속 듣지 않음)
+   *   list  : 붙여 넣은 목록 순서대로. 삑 울리고 떼면 통전으로 확정하고 다음 줄, 안 울리면 [안 울림 · 다음]
    * 새로 고침·탭 닫힘에도 안 날아가게 브라우저 저장소(localStorage)에 둠. */
-  var items = [];
-  try { items = JSON.parse(localStorage.getItem('chkItems') || '[]'); } catch (_) {}
+  var store = {};
+  try { store = JSON.parse(localStorage.getItem('chk') || '{}') || {}; } catch (_) {}
+  var items = store.items || [], cur = store.cur || 0;
+  if (store.mode) $('chkMode').value = store.mode;
   var OHM = { 'mΩ': 1e-3, 'Ω': 1, 'kΩ': 1e3, 'MΩ': 1e6 };
+  var touch = null;      // 리드가 닿아 삑 울리는 중이면 { minOhm, last, t(마지막으로 울린 시각) }
+  var pending = null;    // after 방식에서 이름을 기다리는 항목
+  var RELEASE_MS = 700;  // 이만큼 안 울리면 리드를 뗀 것으로 봄(접촉 떨림과 구분). 계기가 초당 3~5번 보내므로 더 줄이면 오판함
 
-  function verdict(it, isLast) {
-    if (it.minOhm === null) return isLast ? '재는 중' : '끊김';
-    return it.minOhm <= Number($('thr').value) ? '통전' : '끊김';
+  function mode() { return $('chkMode').value; }
+  function thr() { return Number($('thr').value); }
+  function mk(name) { return { name: name, t: new Date().toISOString(), minOhm: null, last: '', done: false }; }
+  function clean(s) { return String(s || '').trim().replace(/[.。]$/, ''); }
+  function isHit(it) { return it.minOhm !== null && it.minOhm <= thr(); }
+  function verdict(it, i) { return isHit(it) ? '통전' : it.done ? '끊김' : i === cur ? '재는 중' : '대기'; }
+  function finalVerdict(it) { return isHit(it) ? '통전' : it.done ? '끊김' : '미측정'; }
+
+  function fixCur() { // 방식에 맞게 "지금 항목" 위치를 다시 잡음
+    var m = mode(), i;
+    if (m === 'after') cur = items.length;                    // 지금 항목 없음: 삑 울릴 때마다 새 줄
+    else if (m === 'first') cur = items.length && !items[items.length - 1].done ? items.length - 1 : items.length;
+    else { for (i = 0; i < items.length && items[i].done; i++); cur = i; } // 목록: 아직 안 잰 첫 줄
   }
+  function finish(it) {
+    it.done = true; it.t = new Date().toISOString();
+    send({ t: it.t, done: it, verdict: finalVerdict(it) });
+  }
+
+  var lastCur = -1;
   function renderItems() {
-    var tb = $('chkTable').tBodies[0];
-    if (tb.contains(document.activeElement)) return; // 이름 고치는 중이면 건드리지 않음
+    var m = mode(), tb = $('chkTable').tBodies[0], n = items.length, it = items[cur];
+    $('listTools').hidden = m !== 'list';
+    $('curLine').textContent = m === 'list' ? (it ? '지금 잴 것: ' + it.name + '  (' + (cur + 1) + '/' + n + ')' : n ? '목록을 다 쟀음' : '목록을 붙여 넣으면 시작')
+      : m === 'after' ? (pending ? '이름을 기다리는 중 (말하거나 직접 입력)' : '리드를 대서 삑 울리면 기록됨')
+      : (it ? '지금 재는 것: ' + it.name : '이름을 말하거나 입력하면 시작');
+    if (tb.contains(document.activeElement)) return; // 이름 고치는 중이면 표는 건드리지 않음
     tb.innerHTML = '';
-    for (var i = items.length - 1; i >= 0; i--) (function (it, i) { // 최근 것이 위
-      var tr = tb.insertRow(), v = verdict(it, i === items.length - 1);
+    var order = items.map(function (_, i) { return i; });
+    if (m !== 'list') order.reverse(); // 목록 방식은 목록 순서, 나머지는 최근 것이 위
+    order.forEach(function (i) {
+      var it = items[i], tr = tb.insertRow(), v = verdict(it, i);
+      if (i === cur) tr.className = 'curRow';
       var cell = function (text, cls) { var td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; return td; };
       cell(i + 1, 'num');
       var name = cell(it.name, 'name');
@@ -563,80 +620,151 @@
       name.onblur = function () { it.name = name.textContent.trim() || it.name; saveItems(); };
       name.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); name.blur(); } };
       cell(v, v === '통전' ? 'ok' : v === '끊김' ? 'bad' : '');
-      cell(it.minOhm === null ? (v === '끊김' ? '값 없음(OL)' : '') : it.last, 'num');
-      cell(new Date(it.t).toLocaleTimeString('ko-KR', { hour12: false }));
+      cell(it.minOhm === null ? (it.done ? '값 없음(OL)' : '') : it.last, 'num');
+      cell(it.done || it.minOhm !== null ? new Date(it.t).toLocaleTimeString('ko-KR', { hour12: false }) : '');
       var del = document.createElement('button');
       del.textContent = '×'; del.setAttribute('aria-label', (i + 1) + '번 줄 지우기');
-      del.onclick = function () { keepUndo(); items.splice(i, 1); saveItems(); };
+      del.onclick = function () { keepUndo(); if (items[i] === pending) pending = null; items.splice(i, 1); if (i < cur) cur--; saveItems(); };
       tr.insertCell().appendChild(del);
-    })(items[i], i);
+    });
+    if (m === 'list' && cur !== lastCur) { var row = tb.querySelector('.curRow'); if (row) row.scrollIntoView({ block: 'nearest' }); }
+    lastCur = cur;
   }
   function saveItems() {
-    try { localStorage.setItem('chkItems', JSON.stringify(items)); } catch (_) {}
+    try { localStorage.setItem('chk', JSON.stringify({ items: items, cur: cur, mode: mode() })); } catch (_) {}
     renderItems();
   }
   var undoSnap = null, undoTimer = null;
-  function keepUndo() { // 지우기 전 상태를 잠깐 들고 있다가 [되돌리기]
-    undoSnap = JSON.stringify(items);
+  function keepUndo() { // 지우기·건너뛰기 전 상태를 잠깐 들고 있다가 [되돌리기]
+    undoSnap = JSON.stringify({ items: items, cur: cur });
     $('btnChkUndo').hidden = false;
     clearTimeout(undoTimer);
     undoTimer = setTimeout(function () { undoSnap = null; $('btnChkUndo').hidden = true; }, 8000);
   }
-  function nextItem(name) {
-    name = String(name || '').trim().replace(/[.。]$/, '');
-    if (!name) return;
-    var prev = items[items.length - 1];
-    if (prev) send({ t: new Date().toISOString(), done: prev, verdict: verdict(prev, false) });
-    items.push({ name: name, t: new Date().toISOString(), minOhm: null, last: '' });
-    saveItems();
+
+  // 소리: 기록될 때 짧은 "띡", 목록 방식에선 다음에 잴 이름을 읽어 줌 (화면을 안 봐도 되게)
+  var actx = null;
+  function tick() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = 1320; g.gain.value = 0.15; o.connect(g); g.connect(actx.destination);
+      o.start(); o.stop(actx.currentTime + 0.08);
+    } catch (_) {}
   }
-  function feed(r) { // 받은 값 하나를 지금 항목에 반영
-    var it = items[items.length - 1], k = OHM[r.unit];
-    if (!it || !k || typeof r.value !== 'number') return;
-    var ohm = r.value * k;
-    if (it.minOhm === null || ohm < it.minOhm) { it.minOhm = ohm; it.last = r.display + ' ' + r.unit; saveItems(); }
+  function speak(text) {
+    if (!$('chkSpeak').checked || !window.speechSynthesis) return;
+    var u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR';
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+
+  function nextItem(name) { // 이름이 들어옴(말·입력·명령)
+    name = clean(name);
+    if (!name) return;
+    var m = mode();
+    if (m === 'list') items.push(mk(name));                          // 목록 방식: 목록 끝에 붙임
+    else if (m === 'after') { if (!pending) { micMsg('잰 것이 없어 이름을 버림: ' + name); return; } pending.name = name; pending = null; speak(name); }
+    else { var prev = items[items.length - 1]; if (prev && !prev.done) finish(prev); items.push(mk(name)); }
+    fixCur(); saveItems();
+  }
+  function skipItem() { // 목록 방식: 안 울림으로 확정하고 다음 줄
+    var it = items[cur];
+    if (mode() !== 'list' || !it) return;
+    keepUndo(); finish(it); fixCur(); saveItems();
+    speak(items[cur] ? items[cur].name : '목록 끝');
+  }
+  function prevItem() { // 목록 방식: 한 줄 앞으로 돌아가 다시 잼
+    if (mode() !== 'list' || cur < 1) return;
+    keepUndo(); cur--;
+    var it = items[cur]; it.done = false; it.minOhm = null; it.last = '';
+    saveItems(); speak(it.name);
+  }
+  function feed(r) { // 계기에서 받은 값 하나
+    var k = OHM[r.unit], ohm = (k && typeof r.value === 'number') ? r.value * k : null, shown = r.display + ' ' + r.unit;
+    var now = Date.now(), it = mode() === 'after' ? null : items[cur];
+    if (it && !it.done && ohm !== null && (it.minOhm === null || ohm < it.minOhm)) { it.minOhm = ohm; it.last = shown; saveItems(); }
+    if (ohm !== null && ohm <= thr()) {
+      if (!touch) touch = { minOhm: ohm, last: shown };
+      else if (ohm < touch.minOhm) { touch.minOhm = ohm; touch.last = shown; }
+      touch.t = now;
+    } else if (touch && now - touch.t >= RELEASE_MS) { var t = touch; touch = null; released(t); }
+  }
+  function released(t) { // 삑 울리던 리드를 뗌
+    var m = mode();
+    if (m === 'after') {
+      pending = mk('이름 없음'); pending.minOhm = t.minOhm; pending.last = t.last;
+      finish(pending); items.push(pending); fixCur(); saveItems(); tick();
+      if (micOn) { micMsg('이름을 말하면 됨'); listen(); }
+    } else if (m === 'list' && items[cur] && !items[cur].done) {
+      finish(items[cur]); fixCur(); saveItems(); tick();
+      speak(items[cur] ? items[cur].name : '목록 끝');
+    }
   }
 
   $('nameForm').onsubmit = function (e) { e.preventDefault(); nextItem($('nameIn').value); $('nameIn').value = ''; };
   $('thr').onchange = renderItems;
-  $('btnChkUndo').onclick = function () { if (undoSnap) { items = JSON.parse(undoSnap); undoSnap = null; this.hidden = true; saveItems(); } };
-  $('btnChkClear').onclick = function () { if (items.length) { keepUndo(); items = []; saveItems(); } };
+  $('chkMode').onchange = function () { pending = null; touch = null; fixCur(); saveItems(); if (micOn) { setMic(false); micMsg('방식을 바꿔서 음성 듣기를 껐음. 다시 눌러 켜면 됨'); } };
+  $('btnListAdd').onclick = function () {
+    $('listIn').value.split(/\r?\n/).map(clean).filter(Boolean).forEach(function (s) { items.push(mk(s)); });
+    $('listIn').value = ''; fixCur(); saveItems();
+  };
+  $('btnSkip').onclick = skipItem;
+  $('btnPrev').onclick = prevItem;
+  $('btnChkUndo').onclick = function () {
+    if (!undoSnap) return;
+    var s = JSON.parse(undoSnap); items = s.items; cur = s.cur; pending = null; undoSnap = null; this.hidden = true; saveItems();
+  };
+  $('btnChkClear').onclick = function () { if (items.length) { keepUndo(); items = []; pending = null; fixCur(); saveItems(); } };
   $('btnChkCsv').onclick = function () {
     saveCsv('continuity', ['번호', '이름', '판정', '가장 낮은 저항(Ω)', '표시', '시각'], items.map(function (it, i) {
-      return [i + 1, it.name, verdict(it, false), it.minOhm === null ? '' : it.minOhm, it.last, new Date(it.t).toLocaleString('ko-KR', { hour12: false })];
+      return [i + 1, it.name, finalVerdict(it), it.minOhm === null ? '' : it.minOhm, it.last, it.done || it.minOhm !== null ? new Date(it.t).toLocaleString('ko-KR', { hour12: false }) : ''];
     }));
   };
   renderItems();
 
-  // 음성: 크롬 내장 음성 인식(인터넷 필요). 말 한 마디가 끝날 때마다 그게 다음 항목 이름이 됨
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, micOn = false;
+  // 음성: 크롬 내장 음성 인식(인터넷 필요).
+  //   first: 계속 들음. 말 한 마디 = 다음 항목 이름
+  //   after: 리드를 뗀 직후 한 번만 들음. 그 말 = 방금 잰 것의 이름
+  //   list : 계속 들음. "다음"·"안 울림"·"이전"·"취소" 만 알아들음 (폰에서 시끄러우면 끄고 단추를 씀)
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, micOn = false, listening = false;
   function micMsg(t) { $('micState').textContent = t; }
+  function heard(txt) {
+    var w = txt.replace(/[.\s]/g, ''), m = mode();
+    micMsg('들은 말: ' + txt);
+    if (/^(취소|지워)$/.test(w)) {
+      if (m === 'list') prevItem();
+      else if (items.length) { keepUndo(); items.pop(); pending = null; fixCur(); saveItems(); }
+      micMsg('방금 것을 취소함');
+    } else if (m === 'list') {
+      if (/^(다음|안울림|없음)$/.test(w)) skipItem(); else if (w === '이전') prevItem();
+    } else nextItem(txt);
+  }
+  function listen() {
+    if (!SR || !micOn || listening) return;
+    rec = new SR();
+    rec.lang = 'ko-KR'; rec.continuous = mode() !== 'after'; rec.interimResults = true;
+    rec.onresult = function (e) {
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var txt = e.results[i][0].transcript.trim();
+        if (e.results[i].isFinal) heard(txt); else micMsg('듣는 중: ' + txt);
+      }
+    };
+    rec.onerror = function (e) {
+      if (e.error === 'no-speech' || e.error === 'aborted') return; // 조용하면 나는 것
+      setMic(false);
+      micMsg(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '마이크 권한이 막혀 있음. 주소창 왼쪽 자물쇠에서 마이크를 허용해야 함'
+        : e.error === 'audio-capture' ? '마이크를 못 찾음. 마이크(헤드셋)가 연결돼 있는지 확인'
+        : e.error === 'network' ? '음성 인식은 인터넷이 필요함. 연결 확인' : '음성 인식 오류: ' + e.error);
+    };
+    rec.onend = function () { listening = false; if (micOn && mode() !== 'after') listen(); }; // 크롬은 조용하면 스스로 멈춤 → 다시 켬
+    try { rec.start(); listening = true; } catch (_) {}
+  }
   function setMic(on) {
     micOn = on;
     $('btnMic').textContent = on ? '음성 듣기 멈춤' : '음성 듣기 시작';
     if (!on) { if (rec) rec.stop(); return; }
-    rec = new SR();
-    rec.lang = 'ko-KR'; rec.continuous = true; rec.interimResults = true;
-    rec.onresult = function (e) {
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        var txt = e.results[i][0].transcript.trim();
-        if (!e.results[i].isFinal) { micMsg('듣는 중: ' + txt); continue; }
-        if (/^(취소|지워)[.\s]*$/.test(txt)) {
-          if (items.length) { keepUndo(); items.pop(); saveItems(); }
-          micMsg('방금 항목을 지움');
-        } else { nextItem(txt); micMsg('들은 말: ' + txt); }
-      }
-    };
-    rec.onerror = function (e) {
-      if (e.error === 'no-speech' || e.error === 'aborted') return; // 조용하면 나는 것. 아래 onend 가 다시 켬
-      setMic(false);
-      micMsg(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '마이크 권한이 막혀 있음. 주소창 왼쪽 자물쇠에서 마이크를 허용해야 함'
-        : e.error === 'audio-capture' ? '마이크를 못 찾음. PC에 마이크(헤드셋)가 꽂혀 있는지 확인'
-        : e.error === 'network' ? '음성 인식은 인터넷이 필요함. 연결 확인' : '음성 인식 오류: ' + e.error);
-    };
-    rec.onend = function () { if (micOn) { try { rec.start(); } catch (_) {} } }; // 크롬은 조용하면 스스로 멈춤 → 다시 켬
-    rec.start();
-    micMsg('듣는 중. 점검할 곳 이름을 말하면 됨');
+    micMsg(mode() === 'after' ? '켜짐. 리드를 대서 삑 울린 뒤 떼면 이름을 들음' : mode() === 'list' ? '듣는 중. "다음" · "안 울림" · "이전" · "취소"' : '듣는 중. 점검할 곳 이름을 말하면 됨');
+    listen(); // after 방식도 한 번 켜서 마이크 허용을 미리 받아 둠
   }
   if (!SR) { $('btnMic').disabled = true; micMsg('이 브라우저는 음성 인식을 지원 안 함. 이름을 직접 입력'); }
   $('btnMic').onclick = function () { setMic(!micOn); };
