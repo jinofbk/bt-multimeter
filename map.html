@@ -102,6 +102,14 @@ th{color:var(--muted);font-weight:600}
 #meterVal{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:7em}
 #meterVal.hit{color:var(--ok);font-weight:600}
 #mAuto[aria-pressed="true"]{background:var(--copper)}
+#sw{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;cursor:pointer;user-select:none;-webkit-user-select:none}
+#sw[hidden]{display:none}
+#sw p{margin:0}
+.swPin{font-size:56px;font-weight:600;line-height:1.1}
+.swVal{font-size:24px;color:var(--muted)}
+.swVal.hit{color:var(--ok)}
+.swLast{font-size:16px;min-height:1.55em}
+#sw button{min-height:44px;min-width:96px;font-size:14px}
 #thr{width:4.5em;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
 /* ⋯ 더보기: 넓은 화면은 단추 없이 막대 안에 펼침 */
 #moreBtn{display:none}
@@ -205,6 +213,16 @@ th{color:var(--muted);font-weight:600}
     </section>
   </div>
 </main>
+
+<!-- 차례로 훑기 화면: 화면 어디를 눌러도 "끊김, 다음". 단추 두 개만 예외 -->
+<div id="sw" hidden aria-live="polite">
+  <p class="sub">기준 <b class="mono" id="swAnc"></b> · <span id="swProg"></span></p>
+  <p class="swPin mono" id="swPin"></p>
+  <p class="swVal mono" id="swVal"></p>
+  <p class="swLast" id="swLast"></p>
+  <p class="sub">리드를 대고 떼면 저절로 적고 다음 핀으로 갑니다.<br>값이 안 나오는 핀(끊김)은 화면 아무 데나 누르세요.</p>
+  <p><button id="swBack">이전 핀</button> <button id="swStop">멈춤</button></p>
+</div>
 
 <div class="dock"><div class="in">
   <button id="btnMeter">계기 연결</button>
@@ -469,6 +487,10 @@ function drawDetail(N){
   const fig=B.figUrl&&B.figUrl[p.id];
   if(fig) box.insertAdjacentHTML("beforeend",`<figure class="fig"><img src="${esc(fig)}" alt="${esc(p.id)} 뒷면 핀 번호"><figcaption class="note">뒷면을 DB1이 왼쪽 아래로 오게 든 방향입니다. 거꾸로 들면 번호가 1↔20처럼 뒤바뀌니 방향부터 맞추세요. 노란 네모가 1번(네모 패드)이고, 단추의 ■줄은 그 패드가 있는 줄입니다. 사진 판독이라 실물에서 네모 패드를 한 번 확인하세요.</figcaption></figure>`);
   box.insertAdjacentHTML("beforeend",`<p class="note">${anchor?`기준 <b class="mono">${esc(anchor)}</b> 와의 관계가 단추 아래에 나옵니다.`:"단추를 누르면 그 핀이 기준이 됩니다."}</p>`);
+  if(anchor){
+    box.insertAdjacentHTML("beforeend",`<p class="note"><button id="swGo">▶ 차례로 훑기 (${esc(p.id)} 1번부터)</button> 기준은 물려 둔 채 리드만 옮기면 됩니다. 이미 잰 핀은 건너뜁니다.</p>`);
+    $("swGo").onclick=()=>swStart(p);
+  }
   const grid=document.createElement("div"); grid.className="pins";
   const lay=pinGrid(p,pins); if(lay) grid.style.gridTemplateColumns=`repeat(${lay.nc},minmax(0,1fr))`;
   for(const q of pins){
@@ -684,7 +706,7 @@ $("mBeep").onclick=()=>setMode("beep"); $("mOpen").onclick=()=>setMode("open"); 
 $("clearAnc").onclick=()=>{anchor=null;render();};
 $("undoBtn").onclick=undo;
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&last&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"")){e.preventDefault();undo();}});
-document.addEventListener("keydown",e=>{if(e.key!=="Escape") return; if(calib){if(drag){drag.r.remove();drag=null;} calib=null;render();} else if(anchor){anchor=null;render();}});
+document.addEventListener("keydown",e=>{if(e.key!=="Escape") return; if(sw){swStop(); return;} if(calib){if(drag){drag.r.remove();drag=null;} calib=null;render();} else if(anchor){anchor=null;render();}});
 
 // ---- 찾기: "R10"은 부품, "R10.1"은 그 핀을 기준으로. 대소문자 무시, 정확히 없으면 이름·설명 일부로
 $("findForm").addEventListener("submit",e=>{
@@ -983,6 +1005,7 @@ function onBytes(bytes){
   if(k){
     const ohm=typeof r.value==="number"?r.value*k:null;   // null = OL(끊김)
     readings.push({t:Date.now(),ohm}); if(readings.length>300) readings.shift();
+    swSample(ohm);
     $("meterVal").classList.toggle("hit",ohm!==null&&ohm<=thr());
   } else $("meterVal").classList.remove("hit");
   showVerdict();
@@ -997,12 +1020,65 @@ function tick(hi){
     o.start(); o.stop(actx.currentTime+(hi?.08:.18));
   }catch(e){}
 }
+// 소리로 읽기: 화면을 안 봐도 다음 핀 번호를 알게. 앞말이 안 끝났으면 끊고 새 말을 한다
+const say=t=>{try{speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang="ko-KR"; u.rate=1.15; speechSynthesis.speak(u);}catch(e){}};
+// ---- 차례로 훑기: 기준을 물려 둔 채 한 부품의 핀을 번호 순서로 잰다.
+// 계기 값이 숫자로 나왔다가 OL 로 돌아오면 "대고 뗐다"로 보고, 그 사이 가장 낮은 값으로 지금 핀을 적고 다음으로 간다.
+// 끊긴 핀은 계기에 OL만 보여 댔는지 알 수 없으므로 화면을 눌러 넘긴다(저항 자리에 두면 IC 핀은 대개 MΩ라도 값이 나와 저절로 넘어간다).
+let sw=null;
+const pinNo=id=>id.slice(id.lastIndexOf(".")+1);
+function swStart(p){
+  if(!meterOn){$("status").textContent="차례로 훑기는 계기를 연결해야 쓸 수 있습니다"; return;}
+  const todo=pinsOf(p).map(q=>q.id).filter(id=>id!==anchor&&!checks[keyOf(anchor,id)]);
+  if(!todo.length){$("status").textContent=`${p.id}는 기준 ${anchor}와 이미 다 쟀습니다`; return;}
+  sw={part:p.id,todo,i:0,touch:false,min:Infinity,hist:[],beeps:[]};
+  $("sw").hidden=false; $("swLast").textContent=""; swShow();
+  say(`${p.id}. ${pinNo(todo[0])}번`);
+}
+function swShow(){
+  $("swAnc").textContent=anchor; $("swProg").textContent=`${sw.i+1} / ${sw.todo.length}`; $("swPin").textContent=sw.todo[sw.i];
+  $("swVal").textContent=lastShown||"값 기다리는 중";
+}
+function swSample(ohm){   // onBytes 가 저항 값마다 부른다. null = OL
+  if(!sw) return;
+  $("swVal").textContent=lastShown; $("swVal").classList.toggle("hit",ohm!==null&&ohm<=thr());
+  if(ohm!==null){sw.touch=true; sw.min=Math.min(sw.min,ohm); return;}
+  if(sw.touch) swRecord(sw.min<=thr()?"beep":"open",sw.min);
+}
+function swRecord(r,ohm){   // ohm 이 없으면 화면을 눌러 넘긴 것
+  const id=sw.todo[sw.i], k=keyOf(anchor,id);
+  sw.hist.push({k,prev:checks[k]?{...checks[k]}:null,beep:r==="beep"});
+  if(r==="beep") sw.beeps.push(pinNo(id));
+  saveCheck({a:anchor,b:id,r,t:new Date().toISOString(),...(ohm!==undefined?{ohm,by:"meter"}:{})});
+  tick(r==="beep");
+  const word=r==="beep"?"삐":"끊김";
+  $("swLast").textContent=`방금: ${id} ${word}${ohm!==undefined?` (${fmtOhm(ohm)})`:""}`;
+  sw.touch=false; sw.min=Infinity; sw.i++;
+  if(sw.i>=sw.todo.length){const p=sw.part, b=sw.beeps; swStop(`${p} 훑기 끝: 삐 ${b.length}개${b.length?` (${b.join("·")}번)`:""}`); say(`끝. 삐 ${b.length}개`); return;}
+  swShow(); say(`${word}. ${pinNo(sw.todo[sw.i])}번`);
+}
+function swBack(){
+  if(!sw||!sw.hist.length) return;
+  const h=sw.hist.pop(); if(h.beep) sw.beeps.pop();
+  if(h.prev) saveCheck(h.prev); else delCheck(h.k);
+  sw.i--; sw.touch=false; sw.min=Infinity; $("swLast").textContent=`${sw.todo[sw.i]} 기록을 지웠습니다. 다시 재세요`;
+  swShow(); say(`다시 ${pinNo(sw.todo[sw.i])}번`);
+}
+function swStop(msg){
+  if(!sw) return; sw=null; $("sw").hidden=true; window.speechSynthesis?.cancel();
+  if(msg) $("status").textContent=msg;
+  render();
+}
+$("sw").addEventListener("click",()=>{if(sw&&!sw.touch) swRecord("open");});   // 리드가 닿아 있는 동안은 무시(떼면 저절로 적힘)
+$("swBack").addEventListener("click",e=>{e.stopPropagation(); swBack();});
+$("swStop").addEventListener("click",e=>{e.stopPropagation(); swStop();});
 // 블루투스 요청이 답 없이 멈추는 일이 있어 시간 제한을 둔다(계기 시험 페이지와 같은 방식)
 const limit=(ms,p)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(`계기가 ${ms/1000}초 동안 답이 없음`)),ms))]);
 const keepAwake=()=>{if(navigator.wakeLock&&meterOn&&document.visibilityState==="visible") navigator.wakeLock.request("screen").catch(()=>{});};
 document.addEventListener("visibilitychange",keepAwake);
 function meterState(on,msg){
   meterOn=on; lastShown=""; $("btnMeter").textContent=on?"계기 끊기":"계기 연결"; $("btnMeter").disabled=false;
+  if(!on) swStop("계기 연결이 끊겨 차례로 훑기를 멈췄습니다. 다시 연결하고 훑기를 누르면 잰 핀은 건너뜁니다");
   $("mAuto").disabled=!on;
   if(on&&mode!=="del") setMode("auto"); else if(!on&&mode==="auto") setMode("beep");
   if(msg) $("status").textContent=msg;
