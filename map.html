@@ -209,6 +209,7 @@ th{color:var(--muted);font-weight:600}
       <div class="panel" id="pNets"><table><tbody id="nets"></tbody></table></div>
       <div class="panel" id="pRecs" hidden><table><thead><tr><th>두 점</th><th>결과</th><th></th></tr></thead><tbody id="checks"></tbody></table></div>
       <div class="panel" id="pTodo" hidden>
+        <p class="note" id="todoHint" hidden>GND부터 찾으세요. 다른 제안은 GND를 안다는 전제라, GND 이름이 붙기 전에는 거의 나오지 않습니다. 삐 묶음이 생기면 "이어진 묶음" 탭에서 GND 단추를 누르세요.</p>
         <h2>기준으로 잡을 핀</h2>
         <ul class="note" id="sweeps" style="padding-left:18px"></ul>
         <h2>잴 두 점</h2>
@@ -254,7 +255,8 @@ const PINFN={
  MAX232:["C1+","V+","C1−","C2+","C2−","V−","T2OUT","R2IN","R2OUT","T2IN","T1IN","R1OUT","R1IN","T1OUT","GND","VCC"],
  "74HC245":["DIR","A1","A2","A3","A4","A5","A6","A7","A8","GND","B8","B7","B6","B5","B4","B3","B2","B1","/OE","VCC"],
  ULN2003:["IN1","IN2","IN3","IN4","IN5","IN6","IN7","GND","COM","OUT7","OUT6","OUT5","OUT4","OUT3","OUT2","OUT1"],
- LM358:["OUT1","IN1−","IN1+","GND","IN2+","IN2−","OUT2","VCC"]
+ LM358:["OUT1","IN1−","IN1+","GND","IN2+","IN2−","OUT2","VCC"],
+ "74LVC541":["/OE1","A1","A2","A3","A4","A5","A6","A7","A8","GND","Y8","Y7","Y6","Y5","Y4","Y3","Y2","Y1","/OE2","VCC"]
 };
 const NPINS={sot6:6,soic8:8,soic14:14,soic16:16,soic28:28,tssop20:20}, NDEF={chip:2,led:2,polcap:2,xtal:4,hole:1,other:2};
 const KINDS={chip:"칩 R·C",other:"기타",conn:"커넥터·헤더",terminal:"단자대",led:"LED",polcap:"극성 C",xtal:"크리스털",ssr:"SSR",hole:"고정홀",sot6:"IC 6핀",soic8:"IC 8핀",soic14:"IC 14핀",soic16:"IC 16핀",tssop20:"IC 20핀",soic28:"IC 28핀"};
@@ -400,8 +402,10 @@ function todos(N){
       const [x,y]=pins, tx=touched(x.id), ty=touched(y.id);
       if(tx!==ty) sweep.push({pin:(tx?y:x).id,why:`${p.id}의 반대쪽 다리. 이어진 곳을 따라가기`,src:"rule"});
     }
+    //  규칙 3: GND 이름이 아직 없으면 고정 구멍을 GND 후보 기준으로(구멍 둘레 비아는 보통 GND 면). 다른 규칙은 GND를 안다는 전제라 이게 첫걸음
+    if(!pw.GND&&p.kind==="hole") sweep.unshift({pin:pins[0].id,why:"GND 후보(고정 구멍). 기준으로 잡고 커넥터·큰 칩 핀을 훑어 삐가 나면 그 묶음에 GND 이름을 붙이세요",src:"rule"});
   }
-  return {pairs,sweep};
+  return {pairs,sweep,noGnd:!pw.GND};
 }
 const color=g=>!g?"var(--todo)":g.name==="GND"?"var(--gnd)":g.name==="VCC"?"var(--vcc)":"var(--copper)";
 function relation(a,b,N){
@@ -566,7 +570,10 @@ function drawSide(N){
   $("warns").innerHTML=N.warns.map(c=>`<p class="warn">모순: <span class="mono">${esc(c.a)} ↔ ${esc(c.b)}</span> 는 "안 울림"인데 다른 기록으로는 이어져 있습니다. 둘 중 하나를 다시 재 보세요.</p>`).join("");
   const nets=N.list.filter(g=>g.members.some(hit));
   $("tabNets").textContent=`이어진 묶음 ${count(nets.length,N.list.length)}`;
-  $("nets").innerHTML=nets.map(g=>`<tr><td>${g.name?`<span class="pill" style="background:${color(g)}">${esc(g.name)}</span>`:""}<span class="cnt">${g.members.length}핀</span></td><td class="mono">${netPins(g.members)}</td></tr>`).join("")||`<tr><td>${fq?"거르기에 맞는 묶음이 없습니다.":"삐 기록이 생기면 여기에 묶입니다."}</td></tr>`;
+  // 이름 붙이기: 이름 없는 묶음엔 [GND][VCC], 이름 있는 묶음엔 지우기. 이름은 묶음의 첫 핀에 단다(meta.names)
+  $("nets").innerHTML=nets.map((g,i)=>`<tr><td>${g.name?`<span class="pill" style="background:${color(g)}">${esc(g.name)}</span> <button class="x" data-unname="${i}" aria-label="${esc(g.name)} 이름 지우기">×</button>`:`<button class="x" data-name="${i}" data-v="GND">GND</button> <button class="x" data-name="${i}" data-v="VCC">VCC</button>`}<span class="cnt">${g.members.length}핀</span></td><td class="mono">${netPins(g.members)}</td></tr>`).join("")||`<tr><td>${fq?"거르기에 맞는 묶음이 없습니다.":"삐 기록이 생기면 여기에 묶입니다."}</td></tr>`;
+  $("nets").querySelectorAll("[data-name]").forEach(b=>b.addEventListener("click",()=>savePartMeta("names",nets[b.dataset.name].members[0],b.dataset.v)));
+  $("nets").querySelectorAll("[data-unname]").forEach(b=>b.addEventListener("click",()=>{for(const x of nets[b.dataset.unname].members) if(meta.names[x]) savePartMeta("names",x,null);}));
   const sum=$("ancSum"); sum.hidden=!anchor;
   if(anchor){
     const mine=Object.values(checks).filter(c=>c.a===anchor||c.b===anchor), g=N.of[anchor];
@@ -586,6 +593,7 @@ function drawSide(N){
   $("sweeps").innerHTML=swp.map(s=>`<li><button class="x mono" data-pin="${esc(s.pin)}">${esc(s.pin)}</button> ${esc(s.why)}${s.src==="ai"?" (AI)":""}</li>`).join("")||"<li>지금은 없습니다.</li>";
   $("sweeps").querySelectorAll("button[data-pin]").forEach(b=>b.addEventListener("click",()=>{anchor=b.dataset.pin; const id=anchor.slice(0,anchor.lastIndexOf(".")); sel=PARTS.find(p=>p.id===id)||sel; render();}));
   $("todoPairs").innerHTML=todo.join("")||`<tr><td>지금은 없습니다.</td></tr>`;
+  $("todoHint").hidden=!T.noGnd;
   $("checks").innerHTML=rows.join("")||`<tr><td colspan="3">${fq||filtering()?"이 조건에 맞는 기록이 없습니다.":"기록이 아직 없습니다."}</td></tr>`;
   $("checks").querySelectorAll("button.x").forEach(b=>b.addEventListener("click",()=>delCheck(b.dataset.k)));
 }
