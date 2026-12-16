@@ -165,7 +165,7 @@
       if (bit(b8, 1)) flags.push('MIN');
       if (bit(b8, 0)) flags.push('MAX');
       if (bit(b3, 0)) flags.push('배터리부족');
-      if (bit(b3, 2)) flags.push('BT');
+      if (bit(b3, 2)) flags.push('블루투스');
 
       var pre = '';
       if (bit(b9, 4)) { unit = 'V'; if (bit(b9, 5)) pre = 'm'; mode = '전압'; }

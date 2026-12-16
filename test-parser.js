@@ -18,7 +18,7 @@ check('OWON 통전 OL', D.decodeAuto([0xE7,0xF2,0x00,0x00,0x00,0x00]), { display
 check('OWON 다이오드 OL', D.decodeAuto([0xA7,0xF2,0x00,0x00,0x00,0x00]), { display:'OL', mode:'다이오드', unit:'V' });
 check('OWON -234.7mV', D.decodeAuto([0x19,0xF0,0x04,0x00,0x2B,0x89]), { value:-234.7, unit:'mV' });
 // ZOTEK (출처: dmm-tools 역분석 문서 §9, Bluetooth-DMM 위키)
-check('ZT-300AB -12.34V DC', D.decodeAuto(h('1B 84 70 41 08 5C 7D 7F 66 FA 3A')), { meter:'ZOYI ZT-300AB', value:-12.34, unit:'V', mode:'DC 전압', flags:['DC','AUTO','BT'] });
+check('ZT-300AB -12.34V DC', D.decodeAuto(h('1B 84 70 41 08 5C 7D 7F 66 FA 3A')), { meter:'ZOYI ZT-300AB', value:-12.34, unit:'V', mode:'DC 전압', flags:['DC','AUTO','블루투스'] });
 check('ZT-300AB 22°C', D.decodeAuto(h('1b 84 70 b1 49 6a 9f 3c 66 aa 3b')), { meter:'ZOYI ZT-300AB', value:22, unit:'°C' });
 // 특수 표시: 3~7번 바이트만 바꿔서 시험 (평문으로 만든 뒤 다시 암호화)
 const KEY=[0x41,0x21,0x73,0x55,0xA2,0xC1,0x32,0x71,0x66,0xAA,0x3B];
@@ -31,10 +31,10 @@ check('ZT-300AB ----', D.decodeAuto(mk([0x00,0x04,0x04,0x04,0x04])), { display:'
 // 실기기 ZT-300AB 에서 받은 값 (2026-12-16, 계기 화면과 대조함)
 check('실기기 대기 AUTO', D.decodeAuto(h('1B 84 70 B1 8C A2 17 76 66 AA 3B')), { display:'AUTO(대기)' });
 check('실기기 리드 맞댐 0.000kΩ 삑', D.decodeAuto(h('1B 84 70 B9 59 2A D9 7A 66 AC 3A')), { display:'0.000', unit:'kΩ', mode:'통전(부저)' });
-check('실기기 HOLD 120.3kΩ', D.decodeAuto(h('1B 84 70 51 08 2C A9 6E 66 AC 3B')), { value:120.3, unit:'kΩ', flags:['HOLD','BT'] });
-check('실기기 건전지 1.290V DC', D.decodeAuto(h('1B 84 70 51 18 0C DD 7A 66 FA 3A')), { value:1.29, display:'1.290', unit:'V', mode:'DC 전압', flags:['DC','AUTO','BT'] });
+check('실기기 HOLD 120.3kΩ', D.decodeAuto(h('1B 84 70 51 08 2C A9 6E 66 AC 3B')), { value:120.3, unit:'kΩ', flags:['HOLD','블루투스'] });
+check('실기기 건전지 1.290V DC', D.decodeAuto(h('1B 84 70 51 18 0C DD 7A 66 FA 3A')), { value:1.29, display:'1.290', unit:'V', mode:'DC 전압', flags:['DC','AUTO','블루투스'] });
 check('실기기 건전지 거꾸로 -1.291V', D.decodeAuto(h('1B 84 70 41 18 0C 3D 7B 66 FA 3A')), { value:-1.291, display:'-1.291', unit:'V', mode:'DC 전압' });
-check('실기기 묶음(꼬리 2바이트 + 값)', D.decodeAuto(h('47 21 29 F0 A1 C5 98 9C FD B5 3B D6 E2')), { meter:'ZOYI ZT-300AB', value:120.3, unit:'kΩ', flags:['HOLD','BT'] });
+check('실기기 묶음(꼬리 2바이트 + 값)', D.decodeAuto(h('47 21 29 F0 A1 C5 98 9C FD B5 3B D6 E2')), { meter:'ZOYI ZT-300AB', value:120.3, unit:'kΩ', flags:['HOLD','블루투스'] });
 check('실기기 묶음(값 + 다음 값 앞 9바이트)', D.decodeAuto(h('1B 84 70 51 08 2C A9 6E 66 AC 3B 8A 47 AB 37 BE CD 81 B5 BB')), { value:120.3, unit:'kΩ' });
 // 실기기 OW18E 에서 받은 값 (2026-12-16)
 check('실기기 OWON 대기 0.0000V DC AUTO', D.decodeAuto(h('24 F0 04 00 00 00')), { meter:'OWON OW18E', display:'0.0000', unit:'V', mode:'DC 전압', flags:['DC','AUTO'] });

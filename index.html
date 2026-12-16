@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>블루투스 멀티미터 시험기</title>
 <style>
-  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --fg:#1b1d21; --muted:#6b7280; --line:#e3e5e8; --accent:#2563eb; --ok:#15803d; --bad:#b91c1c; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#111317; --card:#1b1e24; --fg:#e8eaed; --muted:#9aa0a6; --line:#2c3038; --accent:#60a5fa; --ok:#4ade80; --bad:#f87171; } }
+  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --fg:#1b1d21; --muted:#6b7280; --line:#e3e5e8; --accent:#2563eb; --ok:#15803d; --bad:#b91c1c; --on-accent:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111317; --card:#1b1e24; --fg:#e8eaed; --muted:#9aa0a6; --line:#2c3038; --accent:#60a5fa; --ok:#4ade80; --bad:#f87171; --on-accent:#111317; } }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width: 720px; margin: 0 auto; padding: 16px; display:flex; flex-direction:column; gap:12px; }
   h1 { font-size: 1.15rem; margin: 4px 0; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  button { font: inherit; padding: 10px 14px; border-radius: 10px; border:1px solid var(--line); background:var(--card); color:var(--fg); min-height:44px; cursor:pointer; }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button { font: inherit; padding: 10px 14px; border-radius: 10px; border:1px solid var(--line); background:var(--card); color:var(--fg); min-height:44px; cursor:pointer; white-space:nowrap; }
+  button.primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
   button:disabled { opacity:.45; cursor:default; }
   #status { color:var(--muted); font-size:.9rem; }
   #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
@@ -25,6 +25,9 @@
   pre { margin:0; max-height: 260px; overflow:auto; font-size:.78rem; line-height:1.4; white-space:pre-wrap; word-break:break-all; }
   label { font-size:.9rem; color:var(--muted); display:flex; gap:6px; align-items:center; }
   .warn { color:var(--bad); font-size:.9rem; }
+  #toast { position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); width:max-content; max-width:calc(100vw - 32px); display:flex; gap:10px; align-items:center; padding:10px 14px; border-radius:12px; background:var(--card); color:var(--fg); border:1px solid var(--line); border-left:4px solid var(--accent); z-index:10; }
+  #toast.bad { border-left-color:var(--bad); }
+  #toast[hidden] { display:none; }
   .hint { color:var(--muted); font-size:.85rem; margin:6px 0 0; }
   .in { font:inherit; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
   .tablewrap { overflow-x:auto; margin-top:8px; }
@@ -35,6 +38,8 @@
   td.name { white-space:normal; min-width:8em; }
   td.ok { color:var(--ok); font-weight:600; } td.bad { color:var(--bad); font-weight:600; }
   td button { min-height:32px; padding:2px 10px; }
+  /* 폰: 시각 칸은 숨김(CSV 에는 들어감), 칸 사이를 좁힘 */
+  @media (max-width: 760px), ((pointer: coarse) and (max-height: 500px)) { .tm { display:none; } th, td { padding:6px 3px; } td button { padding:2px 8px; } td.name { min-width:6em; } main { padding:12px; } }
   tr.curRow td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .big2 { font-size:1.15rem; font-weight:600; margin:10px 0; }
   button.wide { flex:1; min-height:64px; font-size:1.1rem; font-weight:600; }
@@ -65,8 +70,8 @@
 
   <div class="card">
     <strong style="font-size:.95rem">통전 점검 기록</strong>
-    <label style="margin-top:8px">방식
-      <select id="chkMode" class="in">
+    <label style="margin-top:8px"><span style="white-space:nowrap">방식</span>
+      <select id="chkMode" class="in" style="flex:1;min-width:0">
         <option value="after">재고 나서 이름 말하기 (삑 울린 것만 기록)</option>
         <option value="list">목록 순서대로 (말 없이 넘어감)</option>
         <option value="first">이름 먼저 말하고 재기</option>
@@ -98,14 +103,13 @@
     <p class="hint" id="micState" aria-live="polite"></p>
     <div class="tablewrap">
       <table id="chkTable">
-        <thead><tr><th class="num">번호</th><th>이름 (눌러서 고침)</th><th>판정</th><th class="num">가장 낮은 값</th><th>시각</th><th></th></tr></thead>
+        <thead><tr><th class="num">번호</th><th>이름 (누르면 고침)</th><th>판정</th><th class="num">가장 낮은 값</th><th class="tm">시각</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
     <div class="row" style="margin-top:8px">
       <button id="btnChkCsv">점검 CSV 저장</button>
       <button id="btnChkClear">전체 지우기</button>
-      <button id="btnChkUndo" hidden>되돌리기</button>
     </div>
   </div>
 
@@ -125,12 +129,12 @@
     <form id="scrForm" class="row" style="margin:8px 0" hidden>
       <input id="scr" autocomplete="off" aria-label="지금 계기 화면에 보이는 값" placeholder="지금 계기 화면에 보이는 값 (예: 1.523 V DC)" style="flex:1;min-width:200px;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg)">
       <button>화면 값 보내기</button>
-      <span id="scrSent" style="color:var(--muted);font-size:.85rem"></span>
     </form>
     <pre id="log"></pre>
     <p class="hint">해석값이 계기 화면과 다르면 이 줄들을 복사해서 보내주면 됨.</p>
   </div>
 </main>
+<div id="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button id="toastBtn" hidden></button></div>
 
 <script>
 /* 블루투스 멀티미터 데이터 해석기
@@ -300,7 +304,7 @@
       if (bit(b8, 1)) flags.push('MIN');
       if (bit(b8, 0)) flags.push('MAX');
       if (bit(b3, 0)) flags.push('배터리부족');
-      if (bit(b3, 2)) flags.push('BT');
+      if (bit(b3, 2)) flags.push('블루투스');
 
       var pre = '';
       if (bit(b9, 4)) { unit = 'V'; if (bit(b9, 5)) pre = 'm'; mode = '전압'; }
@@ -408,8 +412,21 @@
     if (!v) return;
     send({ t: new Date().toISOString(), note: v });
     $('scr').value = '';
-    $('scrSent').textContent = '보냄: ' + v;
+    toast('보냄: ' + v);
   };
+
+  // 토스트: 단순 결과 알림과 [되돌리기]. kind 가 'bad' 면 오류
+  var toastTimer = null;
+  function toast(text, kind, actionLabel, action, ms) {
+    $('toastText').textContent = text;
+    $('toast').className = kind || '';
+    $('toastBtn').hidden = !action;
+    $('toastBtn').textContent = actionLabel || '';
+    $('toastBtn').onclick = function () { $('toast').hidden = true; action(); };
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { $('toast').hidden = true; }, ms || 4000);
+  }
 
   function setStatus(t, cls) { var s = $('status'); s.textContent = t; s.className = cls || ''; send({ t: new Date().toISOString(), status: t }); }
 
@@ -520,7 +537,7 @@
       var msg = String(err && err.message || err);
       if (/cancel/i.test(msg)) setStatus('기기 선택을 취소함');
       else if (/permissions policy|disallowed|not allowed/i.test(msg)) setStatus('이 화면 안에서는 블루투스가 막혀 있음. 파일을 크롬에서 직접 열어야 함. (' + msg + ')', 'bad');
-      else setStatus('연결 실패: ' + msg, 'bad');
+      else { setStatus('연결 실패: ' + msg, 'bad'); toast('연결 실패: ' + msg, 'bad'); }
     }
   }
 
@@ -621,7 +638,7 @@
       name.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); name.blur(); } };
       cell(v, v === '통전' ? 'ok' : v === '끊김' ? 'bad' : '');
       cell(it.minOhm === null ? (it.done ? '값 없음(OL)' : '') : it.last, 'num');
-      cell(it.done || it.minOhm !== null ? new Date(it.t).toLocaleTimeString('ko-KR', { hour12: false }) : '');
+      cell(it.done || it.minOhm !== null ? new Date(it.t).toLocaleTimeString('ko-KR', { hour12: false }) : '', 'tm');
       var del = document.createElement('button');
       del.textContent = '×'; del.setAttribute('aria-label', (i + 1) + '번 줄 지우기');
       del.onclick = function () { keepUndo(); if (items[i] === pending) pending = null; items.splice(i, 1); if (i < cur) cur--; saveItems(); };
@@ -634,12 +651,9 @@
     try { localStorage.setItem('chk', JSON.stringify({ items: items, cur: cur, mode: mode() })); } catch (_) {}
     renderItems();
   }
-  var undoSnap = null, undoTimer = null;
-  function keepUndo() { // 지우기·건너뛰기 전 상태를 잠깐 들고 있다가 [되돌리기]
-    undoSnap = JSON.stringify({ items: items, cur: cur });
-    $('btnChkUndo').hidden = false;
-    clearTimeout(undoTimer);
-    undoTimer = setTimeout(function () { undoSnap = null; $('btnChkUndo').hidden = true; }, 8000);
+  function keepUndo(msg) { // 지우기·건너뛰기 직전 상태를 들고 토스트에 [되돌리기]를 8초 띄움
+    var snap = JSON.stringify({ items: items, cur: cur });
+    toast(msg || '지웠음', '', '되돌리기', function () { var s = JSON.parse(snap); items = s.items; cur = s.cur; pending = null; saveItems(); }, 8000);
   }
 
   // 소리: 기록될 때 짧은 "띡", 목록 방식에선 다음에 잴 이름을 읽어 줌 (화면을 안 봐도 되게)
@@ -670,12 +684,12 @@
   function skipItem() { // 목록 방식: 안 울림으로 확정하고 다음 줄
     var it = items[cur];
     if (mode() !== 'list' || !it) return;
-    keepUndo(); finish(it); fixCur(); saveItems();
+    keepUndo('안 울림으로 적음: ' + it.name); finish(it); fixCur(); saveItems();
     speak(items[cur] ? items[cur].name : '목록 끝');
   }
   function prevItem() { // 목록 방식: 한 줄 앞으로 돌아가 다시 잼
     if (mode() !== 'list' || cur < 1) return;
-    keepUndo(); cur--;
+    keepUndo('이전 줄로 돌아감'); cur--;
     var it = items[cur]; it.done = false; it.minOhm = null; it.last = '';
     saveItems(); speak(it.name);
   }
@@ -710,10 +724,6 @@
   };
   $('btnSkip').onclick = skipItem;
   $('btnPrev').onclick = prevItem;
-  $('btnChkUndo').onclick = function () {
-    if (!undoSnap) return;
-    var s = JSON.parse(undoSnap); items = s.items; cur = s.cur; pending = null; undoSnap = null; this.hidden = true; saveItems();
-  };
   $('btnChkClear').onclick = function () { if (items.length) { keepUndo(); items = []; pending = null; fixCur(); saveItems(); } };
   $('btnChkCsv').onclick = function () {
     saveCsv('continuity', ['번호', '이름', '판정', '가장 낮은 저항(Ω)', '표시', '시각'], items.map(function (it, i) {
