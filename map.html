@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>기판 도통 지도</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* 배치: 위 = 보드·확정 사실(접힘), 가운데 = 기판 그림, 아래 = 고른 부품 핀(누르는 곳) + 넷·기록·다음 측정 탭(칸 안에서 스크롤). 바닥 고정 막대 = 기준 핀과 기록 모드 */
+:root{
+  --bg:#f3f1ec; --panel:#fbfaf7; --fg:#22261f; --muted:#6c7065; --line:#d6d3c9;
+  --mask:#2f5a3c; --copper:#b4672c; --gnd:#3b4a8f; --vcc:#c0392b; --todo:#8a8f84; --ok:#2e7d4f; --no:#b23b3b; --anchor:#d9a400;
+  --sans:"IBM Plex Sans KR",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33;
+  --mask:#5f9c70; --copper:#e0955a; --gnd:#8d9cf0; --vcc:#f0786a; --todo:#7d8378; --ok:#6cc48f; --no:#f08080; --anchor:#f2c94c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33;
+  --mask:#5f9c70; --copper:#e0955a; --gnd:#8d9cf0; --vcc:#f0786a; --todo:#7d8378; --ok:#6cc48f; --no:#f08080; --anchor:#f2c94c; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 220px}
+main{max-width:1100px;margin:0 auto;display:grid;gap:16px}
+h1{font-size:1.4rem;margin:0;text-wrap:balance}
+h2{font-size:1rem;margin:0 0 8px}
+.sub{color:var(--muted);margin:2px 0 0;font-size:.9rem}
+select,button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:4px 10px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--anchor);outline-offset:1px}
+.factsbox{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-width:0}
+.factsbox summary{cursor:pointer;font-weight:600}
+.factsbox summary span{font-weight:400;color:var(--muted);font-size:.85rem;margin-left:6px}
+.fgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px 24px;margin-top:10px;max-height:50vh;overflow:auto}
+.fgroup h3{font-size:.82rem;color:var(--copper);margin:0 0 4px}
+.facts{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:.88rem}
+.facts li{min-width:0;overflow-wrap:anywhere}
+.pfacts{margin:0 0 10px;padding:8px 10px;background:var(--bg);border-radius:5px}
+.fig{margin:0 0 10px}
+.fig img{display:block;height:min(60vh,520px);max-width:100%;object-fit:contain;object-position:left}
+.fig figcaption{margin:4px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;color:var(--muted);font-size:.9rem}
+.bar label{display:flex;gap:6px;align-items:center}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.boardwrap{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:auto;user-select:none;-webkit-user-select:none}
+.boardwrap image{pointer-events:none}
+svg text{font-family:var(--mono)}
+.part rect{fill:var(--panel);fill-opacity:.1;stroke:var(--mask);stroke-width:.8;cursor:pointer}
+.part.ic rect{stroke:var(--copper);stroke-width:1.2}
+.part.sel rect{stroke:var(--anchor);stroke-width:2;fill-opacity:.3}
+.part text{fill:var(--fg);font-size:11px;pointer-events:none}
+.hit{fill:transparent;cursor:pointer}
+.part.pulse rect{animation:pulse 1.2s ease-in-out 3}
+@keyframes pulse{50%{stroke-opacity:.15}}
+@media (prefers-reduced-motion:reduce){.part.pulse rect{animation:none}}
+#find,#filt{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:4px 8px;min-width:0}
+.cols{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
+@media (min-width:900px){.cols{grid-template-columns:3fr 2fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;min-width:0}
+.note{color:var(--muted);margin:0 0 10px;font-size:.9rem}
+.pins{user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+.pin{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center;text-align:left;padding:6px 8px;border-left:4px solid var(--todo)}
+.pin b{font-family:var(--mono);font-size:1rem}
+.pin span{font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
+.pin em{grid-column:1/3;font-style:normal;font-size:.75rem;font-weight:600}
+.pin.anchor{outline:3px solid var(--anchor)}
+.pin .r-beep{color:var(--ok)} .pin .r-open{color:var(--no)} .pin .r-inf{color:var(--ok);opacity:.7}
+.chipwrap{overflow-x:auto;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:0 7px;border-radius:9px;font-size:.78rem;font-weight:600;color:var(--bg)}
+.pill.beep{background:var(--ok)} .pill.open{background:var(--no)} .pill.todo{background:var(--todo)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.tabs button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:transparent}
+.tabs button{font-variant-numeric:tabular-nums}
+.panel{max-height:60vh;overflow:auto}
+.panel thead th{position:sticky;top:0;background:var(--panel)}
+.ng{display:inline-block;margin-right:12px}
+.ng b{font-weight:600}
+.cnt{display:block;color:var(--muted);font-size:.78rem;white-space:nowrap}
+.warn{border-left:4px solid var(--no);padding:6px 10px;background:var(--panel)}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);
+  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.dock .in{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.dock .anc{font-family:var(--mono);font-weight:600}
+.mode{display:flex;gap:4px}
+.mode button[aria-pressed="true"]{color:var(--bg);border-color:transparent}
+#mBeep[aria-pressed="true"]{background:var(--ok)} #mOpen[aria-pressed="true"]{background:var(--no)} #mDel[aria-pressed="true"]{background:var(--todo)}
+#status{font-size:.82rem;color:var(--muted)}
+.x{padding:0 6px;font-size:.8rem}
+.edit{margin:0 0 10px;border:1px solid var(--line);border-radius:5px;padding:6px 10px}
+.edit summary{cursor:pointer;color:var(--muted);font-size:.9rem}
+.edit label{display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0}
+.edit input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px 6px;min-width:0}
+#keyBox input{font:inherit;font-size:16px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:8px;min-width:0;flex:1}
+#keyBox ol{margin:6px 0;padding-left:20px;font-size:.9rem}
+#sync.bad{color:var(--no);font-weight:600}
+#meterVal{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:7em}
+#meterVal.hit{color:var(--ok);font-weight:600}
+#mAuto[aria-pressed="true"]{background:var(--copper)}
+/* 폰: 바닥 막대가 기판 그림을 덮지 않게 설명 글·단축키 안내를 뺀다 (기준 해제는 기준 핀을 다시 누르면 됨) */
+@media (max-width:600px){#hint,.pc{display:none} .dock{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))} .dock .in{gap:6px 10px}}
+#thr{width:4.5em;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+</style>
+</head><body>
+<main>
+  <header>
+    <h1 id="title">기판 도통 지도</h1>
+    <p class="sub" id="sub">보드를 불러오는 중</p>
+    <p class="sub"><a href="./">계기 시험 페이지</a></p>
+  </header>
+  <section class="card" id="keyBox" hidden>
+    <h2>저장소 열쇠 넣기 (이 기기에서 처음 한 번)</h2>
+    <p class="note" id="keyWhy">기판 사진과 측정 기록은 비공개 저장소 jinofbk/board-data 에 있습니다. 읽고 쓰려면 이 기기에 열쇠(GitHub 토큰)를 넣어야 합니다.</p>
+    <ol>
+      <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 토큰 만들기</a>를 엽니다 (Fine-grained token).</li>
+      <li>Expiration 은 원하는 기간, Repository access 는 <b>Only select repositories</b> → <b>board-data</b> 하나만.</li>
+      <li>Permissions → Repository permissions → <b>Contents: Read and write</b>. 나머지는 그대로.</li>
+      <li>Generate token → 나온 <span class="mono">github_pat_…</span> 를 복사해 아래에 붙여 넣습니다.</li>
+    </ol>
+    <form class="bar" id="keyForm" autocomplete="off"><input id="keyIn" type="password" aria-label="GitHub 토큰" placeholder="github_pat_…"><button>저장</button></form>
+    <p class="note">열쇠는 이 기기 브라우저에만 저장됩니다. 폰을 잃어버리면 GitHub 설정에서 이 토큰을 지우면 됩니다.</p>
+  </section>
+  <div class="bar" id="boardPick" hidden><label for="board">보드 <select id="board"></select></label></div>
+  <details class="factsbox" id="factsBox"><summary>확정 사실<span id="factsSum"></span></summary><div class="fgroups" id="facts"></div></details>
+
+  <form class="bar" id="findForm" autocomplete="off">
+    <label for="find">찾기 <input id="find" list="partList" placeholder="R10 · U4 · R10.1" size="16"></label>
+    <button type="submit">찾기</button>
+    <span id="findMsg"></span>
+    <datalist id="partList"></datalist>
+  </form>
+  <div class="bar"><button id="addPart" type="button">부품 추가 (사진에 박스 그리기)</button><span id="hiddenParts"></span></div>
+  <div class="bar">
+    <label for="photo">사진 겹치기 <input id="photo" type="range" min="0" max="100" value="75"></label>
+    <label><input id="showBeep" type="checkbox" checked> 삐 선</label>
+    <label><input id="showOpen" type="checkbox"> 안 울림 선</label>
+    <label><input id="showTodo" type="checkbox" checked> 다음 측정 점선</label>
+    <label>계기 삐 기준 <input id="thr" type="number" min="0" value="50" aria-label="통전 판정 기준 옴"> Ω 이하</label>
+    <span id="status"></span>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--gnd)"></i>GND</span><span><i style="background:var(--vcc)"></i>VCC</span>
+    <span><i style="background:var(--copper)"></i>이어진 것 확인됨</span><span><i style="background:var(--todo)"></i>아직 모름</span>
+    <span><i style="background:var(--anchor)"></i>기준 핀</span>
+  </div>
+  <div class="bar">
+    <span>확대</span><button id="zOut" aria-label="축소">−</button><span class="mono" id="zLvl">100%</span><button id="zIn" aria-label="확대">+</button>
+    <button id="zFit">전체</button><button id="zSel">선택 부품으로</button>
+    <span>(트랙패드 두 손가락 벌리기 · Ctrl+휠 · 끌어서 이동)</span>
+  </div>
+  <div class="boardwrap" id="wrap" style="max-height:75vh"><svg id="boardSvg" role="img" aria-label="기판 부품 배치"></svg></div>
+  <p class="sub">위치는 AI가 사진을 보고 잡은 것이라 조금 어긋날 수 있습니다. 부품을 누르면 아래에 그 부품의 핀 단추가 나옵니다.</p>
+
+  <div class="cols">
+    <section class="card" id="detail"><h2>부품을 고르세요</h2></section>
+    <section class="card">
+      <div id="warns"></div>
+      <p class="note" id="ancSum" hidden></p>
+      <div class="tabs" role="group" aria-label="목록 고르기">
+        <button id="tabNets" aria-pressed="true">이어진 묶음</button><button id="tabRecs" aria-pressed="false">측정 기록</button><button id="tabTodo" aria-pressed="false">다음 측정</button>
+      </div>
+      <p class="note"><label for="filt">거르기 </label><input id="filt" placeholder="U35 · U35.16" size="14" autocomplete="off"></p>
+      <p class="note"><label><input id="onlyAnc" type="checkbox" checked> 기준 핀이 있으면 그 핀 관련만 보기 (그림의 선도)</label></p>
+      <div class="panel" id="pNets"><table><tbody id="nets"></tbody></table></div>
+      <div class="panel" id="pRecs" hidden><table><thead><tr><th>두 점</th><th>결과</th><th></th></tr></thead><tbody id="checks"></tbody></table></div>
+      <div class="panel" id="pTodo" hidden>
+        <h2>기준으로 잡을 핀</h2>
+        <ul class="note" id="sweeps" style="padding-left:18px"></ul>
+        <h2>잴 두 점</h2>
+        <table><tbody id="todoPairs"></tbody></table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="dock"><div class="in">
+  <button id="btnMeter">계기 연결</button>
+  <span id="meterVal" aria-live="polite">계기 없음</span>
+  <span>기준 핀 <span class="anc" id="anc">없음</span></span>
+  <div class="mode" role="group" aria-label="기록 모드">
+    <button id="mAuto" aria-pressed="false" disabled>계기가 판정</button><button id="mBeep" aria-pressed="true">삐</button><button id="mOpen" aria-pressed="false">안 울림</button><button id="mDel" aria-pressed="false">지우기</button>
+  </div>
+  <button id="clearAnc">기준 해제<span class="pc"> (Esc)</span></button>
+  <label><input id="lockAnc" type="checkbox"> 기준 유지<span class="pc"> (Shift+클릭과 같음)</span></label>
+  <span id="lastWrap" hidden><span class="mono" id="lastTxt"></span> <button id="undoBtn">되돌리기 (Ctrl+Z)</button></span>
+  <span class="note" style="margin:0" id="hint">핀 하나를 눌러 기준(고정 프로브)으로 정하세요.</span>
+  <span class="note" style="margin:0" id="sync" aria-live="polite">저장소 확인 중</span>
+</div></div>
+
+<script src="dmm-parser.js"></script>
+<script>
+const NS="http://www.w3.org/2000/svg";
+const PINFN={
+ PIC16F722:["RE3/MCLR","RA0/AN0","RA1/AN1","RA2/AN2","RA3/AN3","RA4","RA5/AN4","VSS","RA7/OSC1","RA6/OSC2","RC0","RC1/CCP2","RC2/CCP1","RC3/SCK","RC4/SDA","RC5/SDO","RC6/TX","RC7/RX","VSS","VDD","RB0/INT","RB1/AN10","RB2/AN8","RB3/AN9","RB4/AN11","RB5/AN13","RB6/ICSPCLK","RB7/ICSPDAT"],
+ MAX232:["C1+","V+","C1−","C2+","C2−","V−","T2OUT","R2IN","R2OUT","T2IN","T1IN","R1OUT","R1IN","T1OUT","GND","VCC"],
+ "74HC245":["DIR","A1","A2","A3","A4","A5","A6","A7","A8","GND","B8","B7","B6","B5","B4","B3","B2","B1","/OE","VCC"],
+ ULN2003:["IN1","IN2","IN3","IN4","IN5","IN6","IN7","GND","COM","OUT7","OUT6","OUT5","OUT4","OUT3","OUT2","OUT1"],
+ LM358:["OUT1","IN1−","IN1+","GND","IN2+","IN2−","OUT2","VCC"]
+};
+const NPINS={sot6:6,soic8:8,soic16:16,soic28:28,tssop20:20}, NDEF={chip:2,led:2,polcap:2,xtal:4,hole:1,other:2};
+const KINDS={chip:"칩 R·C",other:"기타",conn:"커넥터·헤더",terminal:"단자대",led:"LED",polcap:"극성 C",xtal:"크리스털",ssr:"SSR",hole:"고정홀",sot6:"IC 6핀",soic8:"IC 8핀",soic16:"IC 16핀",tssop20:"IC 20핀",soic28:"IC 28핀"};
+let BOARDS=[], B=null, W=1400, H=1027, PARTS=[], sel=null, anchor=null, mode="beep";
+let meta={facts:[],todo:[],names:{},pin1:{},pin1ok:{},pinpos:{},boxes:{},parts:{}}, checks={}, calib=null, pulse=false;
+// ---- 사람이 고친 부품: meta.parts[원래 키] = {ref, label, kind, n, hidden, box}. 원래 키는 parts.json 순번이라 안 바뀐다.
+// 원래 목록에 없는 키 = 사람이 추가한 부품. 값이 null인 필드는 "안 고침".
+let BASE=[], editOpen=null, bgImg=null;
+function buildParts(){
+  const E=meta.parts, out=[], live=o=>Object.fromEntries(Object.entries(o||{}).filter(([,v])=>v!=null));
+  for(const b of BASE){
+    const e=live(E[b.id]); if(e.hidden) continue;
+    const p={...b,...e,key:b.id,id:e.ref||b.id};
+    if(b.pins&&nPins({...p,pins:null})!==b.pins.length&&(e.n||e.kind)) delete p.pins;
+    out.push(p);
+  }
+  const baseKeys=new Set(BASE.map(b=>b.id));
+  for(const k in E){ const e=live(E[k]); if(!baseKeys.has(k)&&e.box&&!e.hidden) out.push({kind:"chip",label:"",...e,key:k,id:e.ref||k}); }
+  PARTS=out;
+  $("partList").innerHTML=PARTS.map(p=>`<option value="${esc(p.id)}">${esc(p.label||"")}</option>`).join("");
+  if(sel) sel=PARTS.find(p=>p.key===sel.key)||null;
+}
+// 박스: 손으로 다시 그린 것 > 맞춘 핀들을 감싼 것 > AI가 잡은 것
+function boxOf(p){
+  const b=meta.boxes[p.id]; if(b&&b.length===4) return b;
+  const pp=meta.pinpos[p.id];
+  if(pp&&pp.length>=4){
+    const xs=pp.filter((_,i)=>i%2===0), ys=pp.filter((_,i)=>i%2===1), m=.006;
+    return [Math.min(...xs)-m,Math.min(...ys)-m,Math.max(...xs)+m,Math.max(...ys)+m];
+  }
+  return p.box;
+}
+
+const $=id=>document.getElementById(id);
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const keyOf=(a,b)=>[a,b].sort().join("~");
+
+// ---- 핀 모델: 모든 부품을 "번호 붙은 핀 목록"으로 만든다. 좌표가 없으면 단추로만 누른다.
+// 1번 핀을 모르면 박스 모양으로 가정한다(가로 → 아랫줄 왼쪽, 세로 → 왼쪽 위). 고른 모서리가 있으면 가로·세로도 그걸 따른다.
+const cornerOf=p=>meta.pin1[p.id]||p.pin1||null;
+const isAssumed=p=>!!NPINS[p.kind]&&!meta.pin1ok[p.id];
+function icPins(p,n){
+  const [x0,y0,x1,y1]=boxOf(p).map((v,i)=>v*(i%2?H:W)), h=n/2, out={};
+  let c=cornerOf(p);
+  const horiz=c?(c==="BL"||c==="TR"):(x1-x0)>(y1-y0);
+  if(!c) c=horiz?"BL":"TL";
+  const along=(a,b,i)=>a+(b-a)*(i+.5)/h;
+  for(let i=0;i<h;i++){
+    let a,b;
+    if(horiz&&c==="BL"){a=[along(x0,x1,i),y1]; b=[along(x0,x1,h-1-i),y0];}
+    else if(horiz&&c==="TR"){a=[along(x0,x1,h-1-i),y0]; b=[along(x0,x1,i),y1];}
+    else if(!horiz&&c==="TL"){a=[x0,along(y0,y1,i)]; b=[x1,along(y0,y1,h-1-i)];}
+    else if(!horiz&&c==="BR"){a=[x1,along(y0,y1,h-1-i)]; b=[x0,along(y0,y1,i)];}
+    else return null;
+    out[i+1]=a; out[h+i+1]=b;
+  }
+  return out;
+}
+const nPins=p=>NPINS[p.kind]||p.n||(p.pins&&p.pins.length)||NDEF[p.kind]||2;
+// 사진에서 맞출 때의 핀 줄: 줄마다 양 끝을 누르면 사이는 같은 간격으로 채운다. 핀 4개 이하 부품은 핀마다 누른다
+function rowsOf(p){
+  const n=nPins(p);
+  if(NPINS[p.kind]) return [[1,n/2],[n/2+1,n]];
+  if(n===9) return [[1,5],[6,9]];
+  if(n<=4) return Array.from({length:n},(_,i)=>[i+1,i+1]);
+  return [[1,n]];
+}
+const tapsOf=p=>rowsOf(p).flatMap(([a,b])=>a===b?[a]:[a,b]);
+function pinsOf(p){
+  const n=nPins(p);
+  const [x0,y0,x1,y1]=boxOf(p).map((v,i)=>v*(i%2?H:W)), horiz=(x1-x0)>=(y1-y0);
+  let xy={};
+  const pp=meta.pinpos[p.id];
+  if(pp&&pp.length===tapsOf(p).length*2){
+    let k=0;
+    for(const [a,b] of rowsOf(p)){
+      const A=[pp[k]*W,pp[k+1]*H]; k+=2;
+      const Bq=a===b?A:[pp[k]*W,pp[k+1]*H]; if(a!==b) k+=2;
+      for(let i=a;i<=b;i++){const t=a===b?0:(i-a)/(b-a); xy[i]=[A[0]+(Bq[0]-A[0])*t,A[1]+(Bq[1]-A[1])*t];}
+    }
+  }
+  else if(p.pins) p.pins.forEach((q,i)=>xy[i+1]=[q[0]*W,q[1]*H]);
+  else if(NPINS[p.kind]) xy=icPins(p,n)||{};
+  else if(n===1) xy[1]=[(x0+x1)/2,(y0+y1)/2];
+  else if(n===2) xy=horiz?{1:[x0+(x1-x0)*.18,(y0+y1)/2],2:[x1-(x1-x0)*.18,(y0+y1)/2]}:{1:[(x0+x1)/2,y0+(y1-y0)*.18],2:[(x0+x1)/2,y1-(y1-y0)*.18]};
+  else if(n===4) xy={1:[x0,y0],2:[x1,y0],3:[x1,y1],4:[x0,y1]};
+  let fn=null; for(const k in PINFN) if((p.label||"").includes(k)) fn=PINFN[k];
+  const bf=B.fn&&(B.fn[p.key]||B.fn[p.id]); if(!fn&&bf) fn=bf;
+  if(!fn&&p.kind==="ssr") fn=["DC−","DC+","AC","AC"];
+  if(!fn&&p.plus&&n===2) fn=(p.plus==="left"||p.plus==="top")?["+","−"]:["−","+"];
+  const q=isAssumed(p)?"?":"";
+  return Array.from({length:n},(_,i)=>({id:p.id+"."+(i+1),n:i+1,xy:xy[i+1]||null,fn:fn&&fn[i]?fn[i]+q:""}));
+}
+let PINXY={}, PINIDS=new Set();
+// 핀 점 크기는 그 부품의 핀 간격에 맞춘다(빽빽한 칩에서 누르는 원이 겹치지 않게)
+let PINR={};
+function indexPins(){
+  PINXY={}; PINIDS=new Set(); PINR={};
+  for(const p of PARTS){
+    const qs=pinsOf(p), pts=qs.filter(q=>q.xy);
+    for(const q of qs){PINIDS.add(q.id); if(!q.xy) continue; PINXY[q.id]=q.xy;
+      let d=Infinity; for(const o of pts) if(o!==q) d=Math.min(d,Math.hypot(o.xy[0]-q.xy[0],o.xy[1]-q.xy[1]));
+      PINR[q.id]=Math.max(1.5,Math.min(6,d*.45));}
+  }
+}
+
+// ---- 확정 사실: {g:묶음 이름, t:글, parts:[관련 부품 id]}. 옛 글자 항목은 "기타" 묶음으로 본다. 쓰는 곳은 db뿐(화면 입력 없음)
+const factList=()=>meta.facts.map(f=>typeof f==="string"?{g:"기타",t:f,parts:[]}:f);
+// ---- 넷: 삐 기록을 묶은 덩어리. 같은 넷 안에 "안 울림"이 있으면 모순
+function computeNets(){
+  const par={}, f=x=>(par[x]??=x)===x?x:(par[x]=f(par[x]));
+  for(const c of Object.values(checks)) if(c.r==="beep") par[f(c.a)]=f(c.b);
+  const groups={}; for(const x in par){(groups[f(x)]??=[]).push(x);}
+  const of={}, list=[];
+  for(const r in groups){
+    const m=groups[r].sort(), name=m.map(x=>meta.names[x]).find(Boolean)||"";
+    const g={name,members:m}; list.push(g); for(const x of m) of[x]=g;
+  }
+  const warns=Object.values(checks).filter(c=>c.r==="open"&&of[c.a]&&of[c.a]===of[c.b]);
+  list.sort((a,b)=>(b.name?1:0)-(a.name?1:0)||b.members.length-a.members.length);
+  return {of,list,warns};
+}
+// 필터: 기준 핀이 있고 "관련만"이 켜져 있으면 그 핀이 낀 기록만
+const filtering=()=>!!anchor&&$("onlyAnc").checked;
+const touches=c=>!filtering()||c.a===anchor||c.b===anchor;
+// ---- 다음 측정: 손으로 넣은 것 + 규칙. 이미 잰 쌍은 빠진다.
+//  규칙 1: 데이터시트상 GND/VCC 핀은 전원 넷과 재 본다(방향 가정 칩이면 울릴 때 방향도 확인됨)
+//  규칙 2: 2핀 부품의 한쪽만 측정됐으면 반대쪽을 기준으로 훑는다(신호 따라가기)
+const touched=id=>Object.values(checks).some(c=>c.a===id||c.b===id);
+function todos(N){
+  const pairs=[], sweep=[], seen=new Set(), add=t=>{const k=keyOf(t.a,t.b); if(!checks[k]&&!seen.has(k)&&PINIDS.has(t.a)&&PINIDS.has(t.b)){seen.add(k);pairs.push(t);}};
+  for(const t of meta.todo) add({...t,src:"hand"});
+  const rep=name=>Object.keys(meta.names).find(k=>meta.names[k]===name);
+  const pw={GND:rep("GND"),VSS:rep("GND"),VCC:rep("VCC"),VDD:rep("VCC")};
+  for(const p of PARTS){
+    const pins=pinsOf(p);
+    if(NPINS[p.kind]) for(const q of pins){
+      const f=q.fn.replace("?",""), want=pw[f];
+      if(want&&N.of[q.id]?.name!==meta.names[want]) add({a:q.id,b:want,src:"rule",note:`${p.id} ${f} 핀이 ${meta.names[want]}인지`+(isAssumed(p)?" (울리면 방향도 맞음)":"")});
+    }
+    if(pins.length===2&&!NPINS[p.kind]){
+      const [x,y]=pins, tx=touched(x.id), ty=touched(y.id);
+      if(tx!==ty) sweep.push({pin:(tx?y:x).id,why:`${p.id}의 반대쪽 다리. 이어진 곳을 따라가기`,src:"rule"});
+    }
+  }
+  return {pairs,sweep};
+}
+const color=g=>!g?"var(--todo)":g.name==="GND"?"var(--gnd)":g.name==="VCC"?"var(--vcc)":"var(--copper)";
+function relation(a,b,N){
+  const c=checks[keyOf(a,b)]; if(c) return c.r;
+  if(N.of[a]&&N.of[a]===N.of[b]) return "inf";
+  return null;
+}
+
+// ---- 그리기
+function drawBoard(N){
+  const svg=$("boardSvg"); svg.innerHTML="";
+  const [bx0,by0,bx1,by1]=B.box, m=.012;
+  svg.setAttribute("viewBox",[(bx0-m)*W,(by0-m)*H,(bx1-bx0+2*m)*W,(Math.min(1,by1+m)-by0+m)*H].join(" "));
+  svg.style.width=(100*zoom)+"%"; svg.style.minWidth=(640*zoom)+"px"; svg.style.display="block";
+  // 사진 요소는 다시 쓴다: 누를 때마다 새로 만들면 큰 합성 사진을 매번 다시 푼다
+  if(bgImg?.getAttribute("href")!==B.img) bgImg=el("image",{href:B.img,x:0,y:0,width:W,height:H});
+  bgImg.setAttribute("opacity",$("photo").value/100); svg.appendChild(bgImg);
+  el("rect",{x:bx0*W,y:by0*H,width:(bx1-bx0)*W,height:(by1-by0)*H,fill:"none",stroke:"var(--mask)","stroke-width":3,rx:6},svg);
+  for(const p of PARTS){
+    const [x0,y0,x1,y1]=boxOf(p), g=el("g",{class:"part"+(NPINS[p.kind]?" ic":"")+(sel===p?" sel"+(pulse?" pulse":""):"")},svg);
+    const r=el("rect",{x:x0*W,y:y0*H,width:(x1-x0)*W,height:(y1-y0)*H,rx:2,tabindex:0,role:"button","aria-label":p.id+" "+(p.label||"")},g);
+    // 작은 칩은 글씨도 작게: 빽빽한 보드에서 번호끼리 덮지 않게(확대하면 읽힌다)
+    const fs=Math.max(3.5,Math.min(11,Math.min((x1-x0)*W,(y1-y0)*H)*.65));
+    el("text",{x:x0*W+.5,y:y0*H-fs*.25,style:`font-size:${fs.toFixed(1)}px`},g).textContent=p.id;
+    const pick=()=>{sel=p;render();};
+    r.addEventListener("click",pick); r.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick();}});
+  }
+  const line=(a,b,kind)=>{const A=PINXY[a],Bp=PINXY[b]; if(!A||!Bp) return;
+    const col=kind==="beep"?"var(--ok)":kind==="open"?"var(--no)":"var(--todo)", dash=kind==="todo"?"6 5":kind==="open"?"2 5":"none";
+    el("line",{x1:A[0],y1:A[1],x2:Bp[0],y2:Bp[1],stroke:col,"stroke-width":2.5,"stroke-dasharray":dash,"stroke-linecap":"round","pointer-events":"none"},svg);
+    // 옆 다리끼리처럼 짧은 연결은 선이 핀 점에 가려지므로 양쪽 핀에 고리를 두른다
+    const R=Math.max(PINR[a]||6,PINR[b]||6);
+    if(Math.hypot(A[0]-Bp[0],A[1]-Bp[1])<R*5) for(const P of [A,Bp])
+      el("circle",{cx:P[0],cy:P[1],r:R*1.7,fill:"none",stroke:col,"stroke-width":Math.max(1.5,R*.45),"stroke-dasharray":kind==="todo"?`${R*.9} ${R*.6}`:"none","pointer-events":"none"},svg);};
+  for(const c of Object.values(checks)) if(touches(c)&&((c.r==="beep"&&$("showBeep").checked)||(c.r==="open"&&($("showOpen").checked||filtering())))) line(c.a,c.b,c.r);
+  if($("showTodo").checked) for(const t of todos(N).pairs) if(touches(t)) line(t.a,t.b,"todo");
+  for(const id in PINXY){
+    const [x,y]=PINXY[id], c=anchor&&id!==anchor&&checks[keyOf(anchor,id)];
+    const R=PINR[id]||6;
+    if(c) el("circle",{cx:x,cy:y,r:R*1.3,fill:"none",stroke:c.r==="beep"?"var(--ok)":"var(--no)","stroke-width":Math.min(2.5,R*.4),"pointer-events":"none"},svg);
+    el("circle",{cx:x,cy:y,r:id===anchor?R*.85:R*.5,fill:id===anchor?"var(--anchor)":color(N.of[id]),"pointer-events":"none"},svg);
+    const h=el("circle",{class:"hit",cx:x,cy:y,r:R},svg); h.addEventListener("click",e=>tapPin(id,e));
+    el("title",{},h).textContent=id;
+  }
+}
+
+function drawDetail(N){
+  const box=$("detail"), p=sel;
+  // 고치기 칸에 입력 중이면 다시 그리지 않는다(저장소 갱신이 와도 치던 글자가 날아가지 않게)
+  if(p&&box.dataset.key===p.key&&box.querySelector(".edit")?.contains(document.activeElement)) return;
+  box.dataset.key=p?p.key:"";
+  if(!p){box.innerHTML=`<h2>부품을 고르세요</h2><p class="note">기판 그림에서 부품 네모를 누르면 핀 단추가 여기 나옵니다.</p>`;return;}
+  const pins=pinsOf(p), isIC=!!NPINS[p.kind], corner=cornerOf(p), assumed=isAssumed(p);
+  box.innerHTML=`<h2>${esc(p.id)}${p.label?" · "+esc(p.label):""}</h2>`;
+  const pf=factList().filter(f=>f.parts?.includes(p.id));
+  if(pf.length) box.insertAdjacentHTML("beforeend",`<ul class="facts pfacts">${pf.map(f=>`<li>${esc(f.t)}</li>`).join("")}</ul>`);
+  box.insertAdjacentHTML("beforeend",`<p class="note"><button id="calBtn">사진에서 핀 위치 맞추기</button>${meta.pinpos[p.id]?` <button id="calReset">핀 원래대로</button>`:""}
+    <button id="boxBtn">박스 다시 그리기</button>${meta.boxes[p.id]?` <button id="boxReset">박스 원래대로</button>`:""}</p>`);
+  $("calBtn").onclick=()=>startCalib(p);
+  $("boxBtn").onclick=()=>startCalib(p,"box");
+  if($("calReset")) $("calReset").onclick=()=>savePartMeta("pinpos",p.id,null);
+  if($("boxReset")) $("boxReset").onclick=()=>savePartMeta("boxes",p.id,null);
+  box.insertAdjacentHTML("beforeend",`<details class="edit"${editOpen===p.key?" open":""}><summary>부품 고치기 (이름·설명·종류·핀 수·숨기기)</summary>
+    <p class="note"><label>이름 <input id="eRef" size="10"></label> <label>설명·칩 이름 <input id="eLabel" size="24"></label>
+    <label>종류 <select id="eKind">${Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label>
+    <label>핀 수 <input id="eN" type="number" min="1" max="40" style="width:4.5em"></label></p>
+    <p class="note"><button id="eSave">저장</button> <button id="eHide">이 부품 숨기기</button></p>
+    <p class="note">칩 이름에 ${Object.keys(PINFN).join("·")}가 들어가면 핀 기능이 붙습니다. 이름을 바꾸면 측정 기록도 새 이름으로 옮겨집니다.</p></details>`);
+  const det=box.querySelector(".edit"); det.ontoggle=()=>{editOpen=det.open?p.key:(editOpen===p.key?null:editOpen);};
+  $("eRef").value=p.id; $("eLabel").value=p.label||""; $("eKind").value=KINDS[p.kind]?p.kind:"other"; $("eN").value=nPins(p);
+  const lockN=()=>{const k=$("eKind").value; $("eN").disabled=!!NPINS[k]; if(NPINS[k]) $("eN").value=NPINS[k];}; lockN();
+  $("eKind").onchange=lockN;
+  $("eSave").onclick=()=>{const k=$("eKind").value; editPart(p,{ref:$("eRef").value.trim(),label:$("eLabel").value.trim(),kind:k,n:NPINS[k]?null:Math.round(+$("eN").value)||null});};
+  $("eHide").onclick=()=>editPart(p,{hidden:true});
+  if(isIC){
+    box.insertAdjacentHTML("beforeend",`<p class="note">${assumed?`<b>핀 번호는 가정입니다.</b> 그대로 기록해도 됩니다. 나중에 방향을 바꾸면 기록도 같은 자리의 새 번호로 옮겨집니다.`:"핀 번호 확정됨."}</p>
+      <p class="note">${meta.pinpos[p.id]?"핀 위치는 사진에서 맞춘 것":`<label for="pin1">1번 핀 위치 </label><select id="pin1">
+      <option value="">모름 (박스 모양으로 가정)</option><option value="BL">아랫줄 왼쪽 (가로)</option><option value="TR">윗줄 오른쪽 (가로)</option>
+      <option value="TL">왼쪽 위 (세로)</option><option value="BR">오른쪽 아래 (세로)</option></select>`}
+      <button id="flip">번호 180° 뒤집기</button> <button id="pin1ok">${assumed?"이 번호로 확정":"확정 취소"}</button></p>`);
+    if($("pin1")){ $("pin1").value=corner||""; $("pin1").addEventListener("change",e=>savePartMeta("pin1",p.id,e.target.value||null)); }
+    $("flip").onclick=()=>flipPart(p);
+    $("pin1ok").onclick=()=>savePartMeta("pin1ok",p.id,assumed?true:null);
+    if(pins[0].xy) box.appendChild(chipDiagram(p,pins,N));
+  }
+  // 앞면에서 안 보이는 커넥터 핀: 뒷면 사진에 번호를 찍은 그림(boards.json fig, tools/lcs_back_pins.py)
+  const fig=B.figUrl&&B.figUrl[p.id];
+  if(fig) box.insertAdjacentHTML("beforeend",`<figure class="fig"><img src="${esc(fig)}" alt="${esc(p.id)} 뒷면 핀 번호"><figcaption class="note">뒷면을 DB1이 왼쪽 아래로 오게 든 방향입니다. 거꾸로 들면 번호가 1↔20처럼 뒤바뀌니 방향부터 맞추세요. 노란 네모가 1번(네모 패드)이고, 단추의 ■줄은 그 패드가 있는 줄입니다. 사진 판독이라 실물에서 네모 패드를 한 번 확인하세요.</figcaption></figure>`);
+  box.insertAdjacentHTML("beforeend",`<p class="note">${anchor?`기준 <b class="mono">${esc(anchor)}</b> 와의 관계가 단추 아래에 나옵니다.`:"단추를 누르면 그 핀이 기준이 됩니다."}</p>`);
+  const grid=document.createElement("div"); grid.className="pins";
+  for(const q of pins){
+    const b=document.createElement("button"), rel=anchor&&anchor!==q.id?relation(anchor,q.id,N):null;
+    b.className="pin"+(q.id===anchor?" anchor":""); b.style.borderLeftColor=color(N.of[q.id]);
+    b.innerHTML=`<b>${q.n}</b><span>${esc(q.fn)}${N.of[q.id]?.name?" · "+N.of[q.id].name:""}</span>`+
+      (q.id===anchor?`<em>기준</em>`:rel==="beep"?`<em class="r-beep">삐</em>`:rel==="open"?`<em class="r-open">안 울림</em>`:rel==="inf"?`<em class="r-inf">삐 (다른 기록으로 추정)</em>`:"");
+    b.addEventListener("click",e=>tapPin(q.id,e)); grid.appendChild(b);
+  }
+  box.appendChild(grid);
+}
+function chipDiagram(p,pins,N){
+  const h=pins.length/2, xs=pins.map(q=>q.xy[0]), ys=pins.map(q=>q.xy[1]);
+  // 방향은 한 줄(1번 → h번)이 놓인 쪽으로 본다. 전체 퍼진 폭으로 보면 SOIC-8처럼 줄이 짧은 칩에서 뒤집힌다
+  const A=pins[0].xy, Z=pins[h-1].xy, horiz=Math.abs(Z[0]-A[0])>Math.abs(Z[1]-A[1]);
+  const mx=Math.min(...xs),Mx=Math.max(...xs),my=Math.min(...ys),My=Math.max(...ys);
+  const pw=40, sw=horiz?pw*h+40:300, sh=horiz?110:h*30+30;
+  const s=el("svg",{viewBox:`0 0 ${sw} ${sh}`,width:sw,role:"img","aria-label":p.id+" 핀 배치"});
+  const X=x=>horiz?20+pw/2+(x-mx)/((Mx-mx)||1)*pw*(h-1):(x-mx<(Mx-mx)/2?110:190);
+  const Y=y=>horiz?(y-my<(My-my)/2?28:82):15+15+(y-my)/((My-my)||1)*30*(h-1);
+  el("rect",{x:horiz?20:110,y:horiz?28:15,width:horiz?pw*h:80,height:horiz?54:h*30,fill:"var(--bg)",stroke:"var(--copper)","stroke-width":2,rx:4},s);
+  for(const q of pins){
+    const cx=X(q.xy[0]), cy=Y(q.xy[1]);
+    el("circle",{cx,cy,r:12,fill:q.id===anchor?"var(--anchor)":color(N.of[q.id]),stroke:"var(--panel)","stroke-width":2,style:"cursor:pointer"},s).addEventListener("click",e=>tapPin(q.id,e));
+    el("text",{x:cx,y:cy+4,"text-anchor":"middle","font-size":11,"font-weight":600,fill:"var(--bg)","pointer-events":"none"},s).textContent=q.n;
+  }
+  const w=document.createElement("div"); w.className="chipwrap"; w.appendChild(s);
+  w.insertAdjacentHTML("beforeend",`<p class="note" style="margin:4px 0 0">기판에서 보이는 방향 그대로입니다. 원을 눌러도 됩니다.</p>`);
+  return w;
+}
+// 넷 구성원을 부품별로 접어 쓴다: U1.8, U1.19 → U1 8·19
+function netPins(m){
+  const o={}; for(const x of m) (o[partOf(x)]??=[]).push(x.slice(x.lastIndexOf(".")+1));
+  return Object.entries(o).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true}))
+    .map(([p,ns])=>`<span class="ng"><b>${esc(p)}</b> ${ns.sort((a,b)=>a-b).map(esc).join("·")}</span>`).join("");
+}
+// 거르기: 부품 이름과 정확히 같으면 그 부품만(U1이 U10을 끌고 오지 않게), 아니면 핀 이름 일부
+function filterFn(){
+  const q=$("filt").value.trim().toLowerCase(), exact=PARTS.some(p=>p.id.toLowerCase()===q);
+  return x=>!q||(exact?partOf(x).toLowerCase()===q:x.toLowerCase().includes(q));
+}
+function drawSide(N){
+  const fl=factList(), gs=[...new Set(fl.map(f=>f.g))];
+  $("factsSum").textContent=fl.length?`${fl.length}개 · ${gs.join(" · ")}`:"아직 없음";
+  $("facts").innerHTML=gs.map(g=>`<div class="fgroup"><h3>${esc(g)}</h3><ul class="facts">${fl.filter(f=>f.g===g).map(f=>`<li>${esc(f.t)}</li>`).join("")}</ul></div>`).join("");
+  const hit=filterFn(), fq=$("filt").value.trim(), count=(n,all)=>fq?`${n}/${all}`:`${all}`;
+  const hid=Object.entries(meta.parts).filter(([,e])=>e&&e.hidden);
+  $("hiddenParts").innerHTML=hid.length?"숨긴 부품: "+hid.map(([k,e])=>`<button class="x" data-unhide="${esc(k)}">${esc(e.ref||k)} 되살리기</button>`).join(" "):"";
+  $("hiddenParts").querySelectorAll("[data-unhide]").forEach(b=>b.addEventListener("click",()=>unhidePart(b.dataset.unhide)));
+  $("warns").innerHTML=N.warns.map(c=>`<p class="warn">모순: <span class="mono">${esc(c.a)} ↔ ${esc(c.b)}</span> 는 "안 울림"인데 다른 기록으로는 이어져 있습니다. 둘 중 하나를 다시 재 보세요.</p>`).join("");
+  const nets=N.list.filter(g=>g.members.some(hit));
+  $("tabNets").textContent=`이어진 묶음 ${count(nets.length,N.list.length)}`;
+  $("nets").innerHTML=nets.map(g=>`<tr><td>${g.name?`<span class="pill" style="background:${color(g)}">${esc(g.name)}</span>`:""}<span class="cnt">${g.members.length}핀</span></td><td class="mono">${netPins(g.members)}</td></tr>`).join("")||`<tr><td>${fq?"거르기에 맞는 묶음이 없습니다.":"삐 기록이 생기면 여기에 묶입니다."}</td></tr>`;
+  const sum=$("ancSum"); sum.hidden=!anchor;
+  if(anchor){
+    const mine=Object.values(checks).filter(c=>c.a===anchor||c.b===anchor), g=N.of[anchor];
+    const other=c=>c.a===anchor?c.b:c.a;
+    const beep=mine.filter(c=>c.r==="beep").map(other), open=mine.filter(c=>c.r==="open").map(other);
+    const inf=g?g.members.filter(x=>x!==anchor&&!beep.includes(x)):[];
+    sum.innerHTML=`<b class="mono">${esc(anchor)}</b> · 삐 ${beep.length?`<span class="mono">${beep.map(esc).join(", ")}</span>`:"없음"} · 안 울림 ${open.length?`<span class="mono">${open.map(esc).join(", ")}</span>`:"없음"}`+
+      (inf.length?` · 다른 기록으로 이어진 것 <span class="mono">${inf.map(esc).join(", ")}</span>`:"");
+  }
+  const rows=Object.entries(checks).filter(([,c])=>touches(c)&&(hit(c.a)||hit(c.b))).sort((a,b)=>(b[1].t||"").localeCompare(a[1].t||"")).map(([k,c])=>
+    `<tr><td class="mono">${esc(c.a)} ↔ ${esc(c.b)}</td><td><span class="pill ${c.r}">${c.r==="beep"?"삐":"안 울림"}</span></td><td><button class="x" data-k="${esc(k)}" aria-label="기록 지우기">지우기</button></td></tr>`);
+  const T=todos(N);
+  const swp=T.sweep.filter(s=>hit(s.pin));
+  const todo=T.pairs.filter(t=>touches(t)&&(hit(t.a)||hit(t.b))).map(t=>`<tr><td class="mono">${esc(t.a)} ↔ ${esc(t.b)}</td><td><span class="pill todo">${t.src==="ai"?"AI 제안":t.src==="rule"?"자동":"다음"}</span></td><td>${esc(t.note||"")}</td></tr>`);
+  $("tabRecs").textContent=`측정 기록 ${count(rows.length,Object.keys(checks).length)}`;
+  $("tabTodo").textContent=`다음 측정 ${todo.length+swp.length}`;
+  $("sweeps").innerHTML=swp.map(s=>`<li><button class="x mono" data-pin="${esc(s.pin)}">${esc(s.pin)}</button> ${esc(s.why)}${s.src==="ai"?" (AI)":""}</li>`).join("")||"<li>지금은 없습니다.</li>";
+  $("sweeps").querySelectorAll("button[data-pin]").forEach(b=>b.addEventListener("click",()=>{anchor=b.dataset.pin; const id=anchor.slice(0,anchor.lastIndexOf(".")); sel=PARTS.find(p=>p.id===id)||sel; render();}));
+  $("todoPairs").innerHTML=todo.join("")||`<tr><td>지금은 없습니다.</td></tr>`;
+  $("checks").innerHTML=rows.join("")||`<tr><td colspan="3">${fq||filtering()?"이 조건에 맞는 기록이 없습니다.":"기록이 아직 없습니다."}</td></tr>`;
+  $("checks").querySelectorAll("button.x").forEach(b=>b.addEventListener("click",()=>delCheck(b.dataset.k)));
+}
+function render(){
+  if(!B) return; const N=computeNets();
+  // 다시 그리는 동안 칸 높이가 잠깐 줄어 화면이 튀지 않게, 페이지·그림 칸 스크롤을 붙잡아 둔다
+  const w=$("wrap"), sx=window.scrollX, sy=window.scrollY, wl=w.scrollLeft, wt=w.scrollTop, pn=$("p"+tab), pt=pn.scrollTop;
+  drawBoard(N); drawDetail(N); drawSide(N);
+  w.scrollLeft=wl; w.scrollTop=wt; pn.scrollTop=pt; window.scrollTo(sx,sy);
+  $("anc").textContent=anchor||"없음";
+  $("lastWrap").hidden=!last; if(last) $("lastTxt").textContent="방금: "+last.text;
+  $("boardSvg").style.touchAction=calib&&calib.kind==="box"?"none":"auto";
+  $("hint").textContent=calib&&calib.kind==="box"?`박스 다시 그리기: 사진 위에서 ${calib.p.id}를 감싸도록 드래그하세요. 떼면 저장됩니다. Esc로 취소.`:calib?`위치 맞추기: 사진에서 ${calib.p.id}의 ${calib.labels[calib.pts.length/2]}를 누르세요 (${calib.pts.length/2+1}/${calib.labels.length}). Esc로 취소.`:anchor&&mode==="auto"?`리드를 다른 핀에 대 본 뒤 그 핀을 누르면 계기 값으로 삐/안 울림을 적고 기준이 풀립니다(Shift+클릭·"기준 유지"면 기준을 남김). Esc로 기준 해제.`:anchor?`다른 핀을 누르면 "${mode==="beep"?"삐":mode==="open"?"안 울림":"지우기"}"로 기록하고 기준이 풀립니다. 기준을 남기려면 Shift+클릭(또는 "기준 유지"). 기준 핀을 다시 누르거나 Esc를 누르면 기준이 풀립니다.`:"핀 하나를 눌러 기준(고정 프로브)으로 정하세요.";
+}
+
+// ---- 기록
+// 기본: 한 번 이으면 기준이 풀린다(기준을 바꾸려다 기록되는 실수 방지). Shift+클릭 또는 "기준 유지"면 기준을 남겨 훑기.
+let last=null;   // 되돌리기용: 바로 전 기록 한 건
+let tab="Nets";  // 지금 열린 목록 탭
+function tapPin(id,e){
+  if(!anchor||anchor===id){anchor=anchor===id?null:id; meterReset(); render(); return;}
+  // "계기가 판정": 기준을 정한(또는 앞 기록을 한) 뒤 들어온 저항 값 중 가장 낮은 것으로 삐/안 울림을 정한다
+  let r=mode, v=null;
+  if(mode==="auto"){
+    v=meterVerdict();
+    if(!v){$("status").textContent="계기 저항 값이 없어 기록하지 않았습니다. 계기가 통전·저항 자리인지, 리드를 대 봤는지 보세요"; return;}
+    r=v.r;
+  }
+  const k=keyOf(anchor,id), from=anchor, prev=checks[k]?{...checks[k]}:null;
+  const keep=(e&&e.shiftKey)||$("lockAnc").checked;
+  // 같은 결과로 이미 기록된 핀을 다시 누르면 지운다(토글). 다른 결과면 덮어쓴다. 계기 판정은 토글하지 않는다(다시 잰 것)
+  const del=r==="del"||(!v&&prev&&prev.r===r);
+  last={k,prev,anchor:from,text:`${from} ↔ ${id} ${del?"지움":r==="beep"?"삐":"안 울림"}${v?` (${v.ohm===null?"OL":fmtOhm(v.ohm)})`:""}`};
+  if(!keep) anchor=null;
+  meterReset(); if(v) tick(r==="beep");
+  if(del) delCheck(k); else saveCheck({a:from,b:id,r,t:new Date().toISOString(),...(v?{ohm:v.ohm,by:"meter"}:{})});
+}
+function undo(){
+  if(!last) return; const L=last; last=null;
+  anchor=L.anchor;
+  if(L.prev) saveCheck(L.prev); else delCheck(L.k);
+}
+function saveCheck(c){
+  const k=keyOf(c.a,c.b); checks[k]=c; render(); push({f:"checks",k,v:c});
+}
+function delCheck(k){
+  delete checks[k]; render(); push({f:"checks",k,v:null});
+}
+// ---- 번호가 바뀌면 기록을 "같은 자리"의 새 번호로 옮긴다. 자리끼리 1:1로 안 맞으면 옮기지 않고 알린다.
+async function renumber(p,change){
+  const before=Object.fromEntries(pinsOf(p).filter(q=>q.xy).map(q=>[q.n,q.xy]));
+  change(); indexPins();
+  const after=pinsOf(p).filter(q=>q.xy), map={};
+  for(const n in before){let best=null,bd=Infinity; for(const q of after){const d=(q.xy[0]-before[n][0])**2+(q.xy[1]-before[n][1])**2; if(d<bd){bd=d;best=q.n;}} map[n]=best;}
+  const vals=Object.values(map);
+  if(!vals.length||new Set(vals).size!==vals.length){render(); if(vals.length) $("status").textContent=`${p.id}: 위치가 많이 달라져 기록 번호를 자동으로 옮기지 못했습니다`; return;}
+  const re=id=>{const i=id.lastIndexOf("."); return id.slice(0,i)===p.id&&map[id.slice(i+1)]?p.id+"."+map[id.slice(i+1)]:id;};
+  if(anchor) anchor=re(anchor);
+  try{ const n=await moveChecks(re); if(n) $("status").textContent=`${p.id}: 기록 ${n}개를 새 번호로 옮겼습니다`; }
+  catch(e){$("status").textContent="기록 옮기기 실패: "+(e&&e.code||"오류");}
+}
+// 핀 이름이 바뀌면(번호·부품 이름) 기록을 새 이름으로 옮긴다: 화면 먼저, 저장소는 지우고 다시 쓴다
+async function moveChecks(re){
+  const olds=Object.entries(checks).filter(([,c])=>re(c.a)!==c.a||re(c.b)!==c.b);
+  const news=olds.map(([,c])=>({...c,a:re(c.a),b:re(c.b)}));
+  for(const [k] of olds) delete checks[k];
+  for(const c of news) checks[keyOf(c.a,c.b)]=c;
+  render();
+  for(const [k] of olds) push({f:"checks",k,v:null});
+  for(const c of news) push({f:"checks",k:keyOf(c.a,c.b),v:c});
+  return olds.length;
+}
+function saveMetaFields(fields){
+  push({f:"meta",o:Object.fromEntries(fields.map(f=>[f,meta[f]]))});
+}
+// ---- 부품 고치기: 이름·설명·종류·핀 수·숨기기. 측정 기록이 걸린 핀을 없애는 변경은 거절한다
+const partOf=id=>id.slice(0,id.lastIndexOf("."));
+async function editPart(p,patch){
+  const say=t=>{$("status").textContent=t;};
+  document.activeElement?.blur();   // 저장 단추에 초점이 남으면 고치기 칸이 다시 안 그려져 옛 이름 핀 단추가 남는다
+  const used=[...new Set(Object.values(checks).flatMap(c=>[c.a,c.b]).filter(x=>partOf(x)===p.id))];
+  if(patch.hidden){
+    if(used.length) return say(`${p.id}: 측정 기록이 걸린 핀(${used.join(", ")})이 있어 숨기지 않았습니다. 기록을 먼저 지우세요`);
+  } else {
+    const n=NPINS[patch.kind]||patch.n||nPins(p), cut=used.filter(x=>+x.slice(x.lastIndexOf(".")+1)>n);
+    if(cut.length) return say(`${p.id}: 핀을 ${n}개로 줄이면 기록이 걸린 ${cut.join(", ")}가 사라져 저장하지 않았습니다`);
+    if(!patch.ref) patch.ref=p.id;
+    if(!/^[^\s.~#\/]+$/.test(patch.ref)) return say(`이름 "${patch.ref}"에는 빈칸·점·~·#·/를 쓸 수 없습니다`);
+    if(patch.ref!==p.id&&PARTS.some(o=>o.id===patch.ref)) return say(`"${patch.ref}"는 이미 있는 이름입니다`);
+  }
+  const old=p.id, neu=patch.ref||old, fields=["parts"];
+  meta.parts={...meta.parts,[p.key]:{...(meta.parts[p.key]||{}),...patch}};
+  if(neu!==old){
+    const re=id=>partOf(id)===old?neu+id.slice(old.length):id;
+    for(const f of ["pinpos","boxes","pin1","pin1ok"]) if(meta[f][old]!=null){meta[f]={...meta[f],[neu]:meta[f][old],[old]:null}; fields.push(f);}
+    for(const k in meta.names) if(meta.names[k]!=null&&re(k)!==k){meta.names={...meta.names,[re(k)]:meta.names[k],[k]:null}; if(!fields.includes("names")) fields.push("names");}
+    if(meta.facts.some(f=>f.parts?.includes(old))){meta.facts=meta.facts.map(f=>f.parts?.includes(old)?{...f,parts:f.parts.map(x=>x===old?neu:x)}:f); fields.push("facts");}
+    if(anchor) anchor=re(anchor);
+    buildParts(); indexPins();
+    try{await moveChecks(re);}catch(e){say("기록 옮기기 실패: "+(e&&e.code||"오류"));}
+  } else {buildParts(); indexPins(); render();}
+  await saveMetaFields(fields);
+  say(patch.hidden?`${old}를 숨겼습니다 (위 "숨긴 부품"에서 되살릴 수 있음)`:`${neu} 저장함`);
+}
+async function unhidePart(k){
+  meta.parts={...meta.parts,[k]:{...(meta.parts[k]||{}),hidden:null}};
+  buildParts(); indexPins(); render(); await saveMetaFields(["parts"]);
+}
+// 부품 추가: 박스를 그리면 new1, new2… 로 생기고 고치기 칸이 열린다
+async function addPart(box){
+  let i=1; while(PARTS.some(p=>p.id==="new"+i)||meta.parts["new"+i]) i++;
+  const k="new"+i;
+  meta.parts={...meta.parts,[k]:{ref:k,label:"",kind:"chip",n:2,box}};
+  buildParts(); indexPins(); sel=PARTS.find(p=>p.key===k)||null; editOpen=k; render();
+  await saveMetaFields(["parts"]);
+  $("status").textContent=`${k}를 추가했습니다. 아래 "부품 고치기"에서 이름·종류·핀 수를 정하세요`;
+}
+// 180°: 맞춘 위치는 두 줄의 순서를 맞바꾸고, 모서리는 반대 모서리로
+function flipPart(p){
+  const pp=meta.pinpos[p.id];
+  if(pp){const r=pp.length===8?[...pp.slice(4),...pp.slice(0,4)]:pp.length===4?[...pp.slice(2),...pp.slice(0,2)]:pp; savePartMeta("pinpos",p.id,r); return;}
+  const [x0,y0,x1,y1]=boxOf(p), c=cornerOf(p)||((x1-x0)*W>(y1-y0)*H?"BL":"TL");
+  savePartMeta("pin1",p.id,{BL:"TR",TR:"BL",TL:"BR",BR:"TL"}[c]);
+}
+const setMode=m=>{mode=m; for(const [id,v] of [["mAuto","auto"],["mBeep","beep"],["mOpen","open"],["mDel","del"]]) $(id).setAttribute("aria-pressed",String(m===v)); meterReset(); render();};
+$("mAuto").onclick=()=>setMode("auto");
+$("mBeep").onclick=()=>setMode("beep"); $("mOpen").onclick=()=>setMode("open"); $("mDel").onclick=()=>setMode("del");
+$("clearAnc").onclick=()=>{anchor=null;render();};
+$("undoBtn").onclick=undo;
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&last&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"")){e.preventDefault();undo();}});
+document.addEventListener("keydown",e=>{if(e.key!=="Escape") return; if(calib){if(drag){drag.r.remove();drag=null;} calib=null;render();} else if(anchor){anchor=null;render();}});
+
+// ---- 찾기: "R10"은 부품, "R10.1"은 그 핀을 기준으로. 대소문자 무시, 정확히 없으면 이름·설명 일부로
+$("findForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const q=$("find").value.trim().toLowerCase(); if(!q) return;
+  const m=q.match(/^(.+)\.(\d+)$/), want=m?m[1]:q;
+  const p=PARTS.find(x=>x.id.toLowerCase()===want)||PARTS.find(x=>(x.id+" "+(x.label||"")).toLowerCase().includes(want));
+  if(!p){$("findMsg").textContent=`"${$("find").value}" 없음`;return;}
+  sel=p; $("findMsg").textContent="";
+  if(m&&+m[2]>=1&&+m[2]<=nPins(p)) anchor=p.id+"."+m[2];
+  pulse=true; render(); pulse=false;
+  const r=$("boardSvg").querySelector(".part.sel rect"); (r||$("boardSvg")).scrollIntoView({behavior:"smooth",block:"center",inline:"center"});
+});
+
+// ---- 사진에서 핀 위치 맞추기: 누른 화면 좌표를 사진 좌표로 바꿔 모은다
+function startCalib(p,kind="pins"){
+  calib={p,kind,pts:[],labels:kind==="box"?["왼쪽 위 모서리","오른쪽 아래 모서리"]:tapsOf(p).map(n=>`${n}번 핀 가운데`)};
+  if(+$("photo").value<85) $("photo").value=85;
+  render(); $("wrap").scrollIntoView({behavior:"smooth",block:"nearest"});  // 그림 칸만 보이게, 칸 안의 확대 위치는 그대로
+}
+// ---- 확대: 그림 폭을 키우고 상자 스크롤로 움직인다. 기준점(커서·가운데)이 제자리에 남도록 스크롤을 맞춘다.
+let zoom=1;
+function setZoom(z,cx,cy){
+  const w=$("wrap"), r=w.getBoundingClientRect();
+  cx??=r.width/2; cy??=r.height/2;
+  const fx=(w.scrollLeft+cx)/w.scrollWidth, fy=(w.scrollTop+cy)/w.scrollHeight;
+  zoom=Math.max(1,Math.min(12,z)); $("zLvl").textContent=Math.round(zoom*100)+"%";
+  render();
+  w.scrollLeft=fx*w.scrollWidth-cx; w.scrollTop=fy*w.scrollHeight-cy;
+}
+$("zIn").onclick=()=>setZoom(zoom*1.5); $("zOut").onclick=()=>setZoom(zoom/1.5); $("zFit").onclick=()=>setZoom(1);
+$("zSel").onclick=()=>{
+  if(!sel) return;
+  const [x0,y0,x1,y1]=boxOf(sel), [bx0,by0,bx1,by1]=B.box;
+  setZoom(Math.min(12,.35*(bx1-bx0)/Math.max(x1-x0,.005)));
+  const r=$("boardSvg").querySelector(".part.sel rect"); if(r) r.scrollIntoView({block:"center",inline:"center"});
+};
+$("wrap").addEventListener("wheel",e=>{
+  if(!e.ctrlKey) return;              // 그냥 휠은 페이지 스크롤, Ctrl+휠·트랙패드 벌리기만 확대
+  e.preventDefault();
+  const r=$("wrap").getBoundingClientRect();
+  setZoom(zoom*Math.exp(-e.deltaY*.01),e.clientX-r.left,e.clientY-r.top);
+},{passive:false});
+// 마우스로 끌면 화면 이동. 5px 넘게 움직였을 때만 이동으로 보고, 뗀 뒤의 click은 삼킨다(핀이 눌리지 않게).
+// 터치는 브라우저 기본 스크롤에 맡긴다. 박스 그리기 중에는 끄기.
+let pan=null;
+$("wrap").addEventListener("pointerdown",e=>{
+  if(e.pointerType!=="mouse"||e.button!==0||(calib&&calib.kind==="box")) return;
+  const w=$("wrap"); pan={x:e.clientX,y:e.clientY,sl:w.scrollLeft,st:w.scrollTop,moved:false};
+});
+window.addEventListener("pointermove",e=>{
+  if(!pan) return;
+  const dx=e.clientX-pan.x, dy=e.clientY-pan.y;
+  if(!pan.moved&&Math.hypot(dx,dy)<5) return;
+  pan.moved=true; $("wrap").style.cursor="grabbing";
+  $("wrap").scrollLeft=pan.sl-dx; $("wrap").scrollTop=pan.st-dy;
+});
+window.addEventListener("pointerup",()=>{
+  if(!pan) return;
+  if(pan.moved){swallow=true; setTimeout(()=>{swallow=false;},400);}
+  pan=null; $("wrap").style.cursor="";
+});
+const toImg=e=>{const svg=$("boardSvg"), pt=svg.createSVGPoint(); pt.x=e.clientX; pt.y=e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse());};
+let swallow=false;   // 드래그를 뗀 직후 따라오는 click이 핀·부품을 누르지 않게
+$("boardSvg").addEventListener("click",e=>{
+  if(swallow){swallow=false;e.stopPropagation();e.preventDefault();return;}
+  if(!calib) return;
+  e.stopPropagation(); e.preventDefault();
+  if(calib.kind==="box") return;               // 박스는 드래그로 그린다
+  const q=toImg(e);
+  calib.pts.push(+(q.x/W).toFixed(5),+(q.y/H).toFixed(5));
+  if(calib.pts.length/2<calib.labels.length){render();return;}
+  const c=calib; calib=null;
+  savePartMeta("pinpos",c.p.id,c.pts);
+},true);
+// 박스 드래그: 누른 곳에서 뗀 곳까지 미리보기 사각형, 떼면 저장
+let drag=null;
+$("boardSvg").addEventListener("pointerdown",e=>{
+  if(!calib||calib.kind!=="box") return;
+  e.preventDefault(); e.stopPropagation();
+  const q=toImg(e), svg=$("boardSvg");
+  drag={x0:q.x,y0:q.y,r:el("rect",{x:q.x,y:q.y,width:0,height:0,fill:"none",stroke:"var(--anchor)","stroke-width":2.5,"stroke-dasharray":"5 4","pointer-events":"none"},svg)};
+  svg.setPointerCapture(e.pointerId);
+},true);
+$("boardSvg").addEventListener("pointermove",e=>{
+  if(!drag) return;
+  const q=toImg(e);
+  drag.r.setAttribute("x",Math.min(q.x,drag.x0)); drag.r.setAttribute("y",Math.min(q.y,drag.y0));
+  drag.r.setAttribute("width",Math.abs(q.x-drag.x0)); drag.r.setAttribute("height",Math.abs(q.y-drag.y0));
+});
+$("boardSvg").addEventListener("pointerup",e=>{
+  if(!drag) return;
+  const q=toImg(e), d=drag; drag=null; swallow=true; setTimeout(()=>{swallow=false;},400);
+  if(Math.abs(q.x-d.x0)<3||Math.abs(q.y-d.y0)<3){d.r.remove();return;}  // 너무 작으면 다시 드래그
+  const c=calib; calib=null;
+  const nb=[Math.min(q.x,d.x0)/W,Math.min(q.y,d.y0)/H,Math.max(q.x,d.x0)/W,Math.max(q.y,d.y0)/H].map(v=>+v.toFixed(5));
+  if(c.add) addPart(nb); else savePartMeta("boxes",c.p.id,nb);
+});
+async function savePartMeta(field,id,val){
+  const set=()=>{meta[field]={...meta[field],[id]:val};};
+  const p=PARTS.find(x=>x.id===id);
+  if((field==="pin1"||field==="pinpos")&&p) await renumber(p,set); else {set(); indexPins(); render();}
+  push({f:"meta",o:{[field]:{[id]:val}}});
+}
+for(const id of ["photo","showBeep","showOpen","showTodo","onlyAnc"]) $(id).addEventListener("input",render);
+$("filt").addEventListener("input",()=>drawSide(computeNets()));
+for(const k of ["Nets","Recs","Todo"]) $("tab"+k).onclick=()=>{tab=k; for(const o of ["Nets","Recs","Todo"]){$("tab"+o).setAttribute("aria-pressed",String(o===k)); $("p"+o).hidden=o!==k;}};
+$("addPart").onclick=()=>{startCalib({id:"새 부품"},"box"); calib.add=true;};
+
+// ---- 저장소: 비공개 저장소 jinofbk/board-data 의 파일을 GitHub API 로 읽고 쓴다. 기판마다 폴더 하나:
+//   <보드>/board.jpg · parts.json(사진 판독, 손대지 않음) · meta.json(사람이 고친 것·사실·다음 측정) · checks.json({두 핀 키: 기록})
+// 바뀐 것은 먼저 이 기기(localStorage "pend:<보드>")에 쌓고 3초 모아 올린다. 올릴 때마다 저장소의 최신 파일을 받아
+// 그 위에 얹으므로 다른 기기 기록을 덮지 않는다(같은 쌍이면 나중에 올린 쪽). 못 올리면 쌓인 채로 남아 15초마다 다시 보낸다.
+const REPO="jinofbk/board-data", KEY="ghTok";
+const token=()=>{try{return localStorage.getItem(KEY)||"";}catch(e){return "";}};
+async function gh(path,{raw,method="GET",body}={}){
+  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path.split("/").map(encodeURIComponent).join("/")}`,{method,cache:"no-store",
+    headers:{Authorization:"Bearer "+token(),Accept:raw?"application/vnd.github.raw+json":"application/vnd.github+json"},body:body&&JSON.stringify(body)});
+  if(!r.ok){const e=new Error(r.status+" "+r.statusText); e.status=r.status; throw e;}
+  return raw?r.blob():r.json();
+}
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,"")),c=>c.charCodeAt(0)));
+const b64e=s=>{const b=new TextEncoder().encode(s); let t=""; for(let i=0;i<b.length;i+=8192) t+=String.fromCharCode(...b.subarray(i,i+8192)); return btoa(t);};
+// ponytail: 내용 API 는 1 MB 까지만 본문을 줌. checks.json 이 1만 건쯤 넘으면 raw 로 읽고 sha 는 따로 받아야 함
+const getJson=async path=>{const j=await gh(path); return {data:JSON.parse(b64d(j.content)),sha:j.sha};};
+const getRaw=async path=>JSON.parse(await (await gh(path,{raw:true})).text());
+const urls={};
+const imgUrl=path=>urls[path]??=gh(path,{raw:true}).then(b=>URL.createObjectURL(b),e=>{delete urls[path]; throw e;});
+const authErr=e=>e&&(e.status===401||e.status===403||e.status===404);
+
+const pend=id=>{try{return JSON.parse(localStorage.getItem("pend:"+id)||"[]");}catch(e){return [];}};
+const setPend=(id,ops)=>{try{ops.length?localStorage.setItem("pend:"+id,JSON.stringify(ops)):localStorage.removeItem("pend:"+id);}catch(e){}};
+// op: {f:"checks",k,v(null=지움)} 또는 {f:"meta",o:{필드:값}}. 객체 필드는 키 단위로 합치고(null=지움), 배열·값은 통째로 바꾼다
+function applyOp(d,op){
+  if(op.f==="checks"){ if(op.v) d.checks[op.k]=op.v; else delete d.checks[op.k]; return; }
+  for(const [f,v] of Object.entries(op.o)){
+    if(v&&typeof v==="object"&&!Array.isArray(v)){const o={...(d.meta[f]||{})}; for(const [k,x] of Object.entries(v)) if(x===null) delete o[k]; else o[k]=x; d.meta[f]=o;}
+    else d.meta[f]=v;
+  }
+}
+let flushTimer=null, flushing=false, syncErr="", syncedAt=null;
+function push(op){
+  if(!B) return;
+  setPend(B.id,[...pend(B.id),op]); showSync();
+  clearTimeout(flushTimer); flushTimer=setTimeout(flushAll,3000);
+}
+async function flushOne(id){
+  const ops=pend(id); if(!ops.length) return;
+  const title=(BOARDS.find(b=>b.id===id)||{}).title||id;
+  for(const f of ["checks","meta"]){
+    const mine=ops.filter(o=>o.f===f); if(!mine.length) continue;
+    for(let tries=0;;tries++){
+      const {data,sha}=await getJson(`${id}/${f}.json`), d={meta:{},checks:{},[f]:data};
+      mine.forEach(o=>applyOp(d,o));
+      try{await gh(`${id}/${f}.json`,{method:"PUT",body:{message:`${title}: ${f==="checks"?"측정 기록":"지도 고침"} ${mine.length}건`,content:b64e(JSON.stringify(d[f],null,1)),sha}}); break;}
+      catch(e){if(e.status!==409||tries>=2) throw e;}   // 409 = 그사이 다른 기기가 올림 → 새로 받아 다시
+    }
+  }
+  setPend(id,pend(id).slice(ops.length));   // 올린 것만 뺀다. 올리는 동안 새로 생긴 것은 남김
+}
+async function flushAll(){
+  clearTimeout(flushTimer);
+  if(flushing||!token()) return;
+  flushing=true; showSync();
+  try{
+    for(const b of BOARDS) await flushOne(b.id);
+    syncErr=""; syncedAt=new Date();
+  }catch(e){
+    syncErr=authErr(e)?"열쇠가 안 맞음(만료·권한)":navigator.onLine===false?"인터넷 연결 없음":e.message||String(e);
+  }
+  flushing=false; showSync();
+  if(BOARDS.some(b=>pend(b.id).length)) flushTimer=setTimeout(flushAll,syncErr?15000:3000);
+  else if(!syncErr) refresh();
+}
+// 다른 기기가 올린 것 받기: 30초마다·화면으로 돌아올 때. 올릴 것이 남아 있으면 건너뜀(올리고 나서 받음)
+async function refresh(){
+  if(!B||flushing||pend(B.id).length||document.visibilityState!=="visible") return;
+  const id=B.id;
+  try{
+    const d=await boardData(id);
+    if(id!==B.id||flushing||pend(id).length) return;
+    if(JSON.stringify(d.meta)!==JSON.stringify(meta)){meta={...EMPTY(),...d.meta}; buildParts(); indexPins();}
+    checks=d.checks; render();
+  }catch(e){if(authErr(e)) syncErr="열쇠가 안 맞음(만료·권한)"; showSync();}
+}
+async function boardData(id){
+  const [m,c]=await Promise.all([getJson(`${id}/meta.json`),getJson(`${id}/checks.json`)]);
+  const d={meta:m.data,checks:c.data}; pend(id).forEach(o=>applyOp(d,o)); return d;
+}
+// 자동 저장 상태는 토스트가 아니라 계속 보이는 자리(바닥 막대)에 둔다
+function showSync(){
+  const s=$("sync"), n=BOARDS.reduce((a,b)=>a+pend(b.id).length,0);
+  s.className=syncErr?"bad":"";
+  s.textContent=!token()?"저장소 열쇠 없음"
+    :syncErr?`저장소에 못 올림 (${n}건 대기): ${syncErr} · 다시 보내는 중`
+    :flushing?"저장소에 올리는 중…"
+    :n?`저장 대기 ${n}건`
+    :syncedAt?`저장소와 맞음 · ${syncedAt.toLocaleTimeString("ko-KR",{hour12:false})}`:"저장소와 맞음";
+}
+function showKey(why){
+  $("keyBox").hidden=false;
+  if(why) $("keyWhy").textContent=why;
+  $("sub").textContent="저장소 열쇠가 있어야 기판을 불러옵니다";
+  $("keyIn").focus();
+}
+$("keyForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const t=$("keyIn").value.trim(); if(!t) return;
+  try{localStorage.setItem(KEY,t);}catch(err){}
+  $("keyIn").value=""; $("keyBox").hidden=true; start();
+});
+
+const EMPTY=()=>({facts:[],todo:[],names:{},pin1:{},pin1ok:{},pinpos:{},boxes:{},parts:{}});
+// ---- 보드 열기 (보드 추가 = board-data 의 boards.json 한 줄 + 사진 + 부품 위치 파일 + 빈 meta.json·checks.json)
+let opening=0;
+async function openBoard(id){
+  const my=++opening;
+  const nb=BOARDS.find(b=>b.id===id)||BOARDS[0];
+  $("sub").textContent=`${nb.title} 불러오는 중…`;
+  try{
+    const [j,img,d]=await Promise.all([getRaw(nb.parts),imgUrl(nb.image),boardData(nb.id)]);
+    const fig={}; for(const [k,v] of Object.entries(nb.fig||{})) fig[k]=await imgUrl(v);
+    if(my!==opening) return;   // 그사이 다른 보드를 고름
+    B=nb; W=B.w; H=B.h; B.box=j.board; B.img=img; B.figUrl=fig;
+    $("board").value=B.id; history.replaceState(null,"","#"+B.id);
+    $("filt").value="";
+    const seen={}; for(const p of j.parts) if(p.ref!=="?") seen[p.ref]=(seen[p.ref]||0)+1;
+    BASE=j.parts.map((p,i)=>({...p,id:p.ref!=="?"&&seen[p.ref]===1?p.ref:"x"+i}));
+    meta={...EMPTY(),...d.meta}; checks=d.checks; anchor=null; calib=null; meterReset();
+    sel=null; buildParts(); sel=PARTS.find(p=>p.id==="U1")||null;
+    $("title").textContent=B.title+" 도통 지도"; $("sub").textContent=B.sub||"";
+    indexPins(); render(); showSync();
+  }catch(e){
+    if(my!==opening) return;
+    if(authErr(e)) showKey("저장소 열쇠가 안 맞습니다(만료됐거나 board-data 권한이 없음). 새로 만들어 넣어 주세요.");
+    else $("sub").textContent=`${nb.title}을(를) 못 불러왔습니다: ${e.message||e}. 인터넷 연결을 보고 새로 고쳐 주세요.`;
+  }
+}
+let started=false;
+async function start(){
+  if(!token()){showKey(); showSync(); return;}
+  $("sub").textContent="보드 목록 불러오는 중…";
+  try{BOARDS=await getRaw("boards.json");}
+  catch(e){
+    if(authErr(e)) showKey("저장소 열쇠가 안 맞습니다(만료됐거나 board-data 권한이 없음). 새로 만들어 넣어 주세요.");
+    else $("sub").textContent="보드 목록을 못 읽었습니다: "+(e.message||e);
+    return;
+  }
+  $("boardPick").hidden=BOARDS.length<2; $("board").innerHTML=BOARDS.map(b=>`<option value="${esc(b.id)}">${esc(b.title)}</option>`).join("");
+  $("board").onchange=e=>openBoard(e.target.value);
+  await openBoard((location.hash||"").slice(1));
+  if(started) return; started=true;
+  setInterval(refresh,30000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible") refresh(); else flushAll();});
+  window.addEventListener("online",flushAll);
+  flushAll();
+}
+
+// ---- 계기: 블루투스 멀티미터(OWON OW18E · ZOYI ZT-300AB). 해석은 dmm-parser.js(계기 시험 페이지와 같은 파일)
+// 판정 창: 기준 핀을 정하거나 기록할 때마다 비운다. 그 뒤 WIN_MS 안에 들어온 저항 값 중 가장 낮은 것이 기준 이하면 삐.
+// WIN_MS 로 오래된 값을 버리는 것은 "잰 뒤 안 누르고 다른 핀을 재고 누른" 실수를 줄이려는 것
+const OHM={"mΩ":1e-3,"Ω":1,"kΩ":1e3,"MΩ":1e6}, WIN_MS=10000, SERVICE=0xfff0;
+let dev=null, readings=[], meterOn=false;
+const thr=()=>Number($("thr").value)||0;
+const fmtOhm=o=>o>=1e6?(o/1e6).toPrecision(4)+" MΩ":o>=1e3?(o/1e3).toPrecision(4)+" kΩ":(+o.toPrecision(4))+" Ω";
+function meterReset(){readings=[]; showVerdict();}
+function meterVerdict(){
+  const now=Date.now(), rs=readings.filter(x=>now-x.t<=WIN_MS);
+  if(!rs.length) return null;
+  const m=Math.min(...rs.map(x=>x.ohm??Infinity));
+  return {r:m<=thr()?"beep":"open",ohm:isFinite(m)?m:null};
+}
+let lastShown="";
+function showVerdict(){
+  const v=mode==="auto"&&anchor?meterVerdict():null;
+  $("meterVal").textContent=!meterOn?"계기 없음":(lastShown||"값 기다리는 중")+(v?` · 이번 최저 ${v.ohm===null?"OL":fmtOhm(v.ohm)} → ${v.r==="beep"?"삐":"안 울림"}`:"");
+}
+function onBytes(bytes){
+  const r=DMM.decodeAuto(bytes);
+  if(r.meter==="알 수 없음"||r.error) return;   // 묶음에서 잘려 나온 꼬리 조각
+  const k=OHM[r.unit];
+  lastShown=`${r.display} ${r.unit}`;
+  if(k){
+    const ohm=typeof r.value==="number"?r.value*k:null;   // null = OL(끊김)
+    readings.push({t:Date.now(),ohm}); if(readings.length>300) readings.shift();
+    $("meterVal").classList.toggle("hit",ohm!==null&&ohm<=thr());
+  } else $("meterVal").classList.remove("hit");
+  showVerdict();
+}
+// 기록할 때 소리: 삐 = 높은 음, 안 울림 = 낮은 음 (화면을 안 봐도 무엇으로 적혔는지 알게)
+let actx=null;
+function tick(hi){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.frequency.value=hi?1320:440; g.gain.value=.15; o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime+(hi?.08:.18));
+  }catch(e){}
+}
+// 블루투스 요청이 답 없이 멈추는 일이 있어 시간 제한을 둔다(계기 시험 페이지와 같은 방식)
+const limit=(ms,p)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(`계기가 ${ms/1000}초 동안 답이 없음`)),ms))]);
+const keepAwake=()=>{if(navigator.wakeLock&&meterOn&&document.visibilityState==="visible") navigator.wakeLock.request("screen").catch(()=>{});};
+document.addEventListener("visibilitychange",keepAwake);
+function meterState(on,msg){
+  meterOn=on; lastShown=""; $("btnMeter").textContent=on?"계기 끊기":"계기 연결"; $("btnMeter").disabled=false;
+  $("mAuto").disabled=!on;
+  if(on&&mode!=="del") setMode("auto"); else if(!on&&mode==="auto") setMode("beep");
+  if(msg) $("status").textContent=msg;
+  showVerdict();
+}
+// ponytail: 연결 코드는 계기 시험 페이지(page-template.html)의 connect() 를 줄여 옮긴 것. 한쪽을 고치면 다른 쪽도
+async function connectMeter(){
+  if(meterOn){try{dev.gatt.disconnect();}catch(e){} return;}
+  if(!navigator.bluetooth){$("status").textContent="이 브라우저는 블루투스를 못 씁니다. 안드로이드나 PC의 크롬에서 여세요"; return;}
+  $("btnMeter").disabled=true;
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"BDM"},{namePrefix:"Bluetooth DMM"},{namePrefix:"ZY"},{services:[SERVICE]}],optionalServices:[SERVICE]});
+    let trying=true;
+    dev.ongattserverdisconnected=()=>{if(!trying) meterState(false,"계기 연결이 끊겼습니다");};
+    let list;
+    for(let i=1;;i++){
+      try{list=await limit(8000,(async()=>(await (await dev.gatt.connect()).getPrimaryService(SERVICE)).getCharacteristics())()); break;}
+      catch(e){try{dev.gatt.disconnect();}catch(_){} if(i>=4) throw e; $("meterVal").textContent=`다시 시도 중 (${i}/3)`; await new Promise(ok=>setTimeout(ok,1000));}
+    }
+    let n=0;
+    for(const c of list) if(c.properties.notify||c.properties.indicate){
+      c.addEventListener("characteristicvaluechanged",e=>{const v=e.target.value; onBytes(Array.from(new Uint8Array(v.buffer,v.byteOffset,v.byteLength)));});
+      await limit(8000,c.startNotifications()); n++;
+    }
+    if(!n) throw new Error("알림 특성을 못 찾음");
+    trying=false; meterState(true,`계기 연결됨: ${dev.name||""}. 통전(부저) 자리에 두세요`); keepAwake();
+  }catch(e){
+    try{if(dev){dev.ongattserverdisconnected=null; dev.gatt.disconnect();}}catch(_){}
+    const m=String(e&&e.message||e);
+    meterState(false,/cancel/i.test(m)?"계기 고르기를 취소했습니다":"계기 연결 실패: "+m);
+  }
+}
+$("btnMeter").onclick=connectMeter;
+try{$("thr").value=localStorage.getItem("thr")||50;}catch(e){}
+$("thr").addEventListener("change",()=>{try{localStorage.setItem("thr",$("thr").value);}catch(e){} showVerdict();});
+// 계기 없이 시험: 주소 끝에 ?feed 를 붙이면 window.feed("22 F1 04 00 16 00") 로 받은 값처럼 넣을 수 있다
+if(/[?&]feed\b/.test(location.search)) window.feed=hex=>{if(!meterOn) meterState(true,"가짜 계기"); onBytes(hex.trim().split(/\s+/).map(h=>parseInt(h,16)));};
+
+start();
+</script>
+</body></html>
