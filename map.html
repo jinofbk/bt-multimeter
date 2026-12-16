@@ -66,6 +66,7 @@ svg text{font-family:var(--mono)}
 .pin span{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .pin em{grid-column:1/3;font-style:normal;font-size:11px;font-weight:600}
 .pin.anchor{outline:3px solid var(--anchor)}
+.pin.armed{outline:3px dashed var(--anchor)}
 .pin .r-beep{color:var(--ok)} .pin .r-open{color:var(--no)} .pin .r-inf{color:var(--ok);opacity:.7}
 .chipwrap{overflow-x:auto;margin-bottom:10px}
 table{border-collapse:collapse;width:100%;font-size:13px}
@@ -495,9 +496,9 @@ function drawDetail(N){
   const lay=pinGrid(p,pins); if(lay) grid.style.gridTemplateColumns=`repeat(${lay.nc},minmax(0,1fr))`;
   for(const q of pins){
     const b=document.createElement("button"), rel=anchor&&anchor!==q.id?relation(anchor,q.id,N):null;
-    b.className="pin"+(q.id===anchor?" anchor":""); b.style.borderLeftColor=color(N.of[q.id]);
+    b.className="pin"+(q.id===anchor?" anchor":"")+(q.id===armed?" armed":""); b.style.borderLeftColor=color(N.of[q.id]);
     b.innerHTML=`<b>${q.n}</b><span>${esc(q.fn)}${N.of[q.id]?.name?" · "+N.of[q.id].name:""}</span>`+
-      (q.id===anchor?`<em>기준</em>`:rel==="beep"?`<em class="r-beep">삐</em>`:rel==="open"?`<em class="r-open">안 울림</em>`:rel==="inf"?`<em class="r-inf">삐 (다른 기록으로 추정)</em>`:"");
+      (q.id===anchor?`<em>기준</em>`:q.id===armed?`<em>대고 떼기 · 끊겼으면 한 번 더</em>`:rel==="beep"?`<em class="r-beep">삐</em>`:rel==="open"?`<em class="r-open">안 울림</em>`:rel==="inf"?`<em class="r-inf">삐 (다른 기록으로 추정)</em>`:"");
     if(lay){b.style.gridColumn=lay.c.get(q.xy[0]); b.style.gridRow=lay.r.get(q.xy[1]);}
     b.addEventListener("click",e=>tapPin(q.id,e)); grid.appendChild(b);
   }
@@ -597,13 +598,21 @@ let last=null;   // 되돌리기용: 바로 전 기록 한 건
 let tab="Nets";  // 지금 열린 목록 탭
 function tapPin(id,e){
   if(!anchor||anchor===id){anchor=anchor===id?null:id; meterReset(); render(); return;}
-  // "계기가 판정": 기준을 정한(또는 앞 기록을 한) 뒤 들어온 저항 값 중 가장 낮은 것으로 삐/안 울림을 정한다
+  // "계기가 판정": 기준을 정한(또는 앞 기록을 한) 뒤 들어온 저항 값 중 가장 낮은 것으로 삐/안 울림을 정한다.
+  // 값이 OL 뿐이면 "아직 안 댔다"와 "끊겼다"를 가를 수 없으므로 바로 적지 않고 그 핀을 골라 둔다(armed):
+  // 리드를 대고 떼면 그때 적고, 같은 핀을 한 번 더 누르면 안 울림으로 적는다.
   let r=mode, v=null;
   if(mode==="auto"){
     v=meterVerdict();
-    if(!v){$("status").textContent="계기 저항 값이 없어 기록하지 않았습니다. 계기가 통전·저항 자리인지, 리드를 대 봤는지 보세요"; return;}
+    // 방금 기록해 판정 창이 비었는데 계기가 저항·통전 자리면 OL 과 같다(다음 값이 아직 안 왔을 뿐)
+    if(!v&&meterKind.endsWith("|Ω")) v={r:"open",ohm:null};
+    if(!v){$("status").textContent="계기 저항 값이 없어 기록하지 않았습니다. 계기가 통전·저항 자리인지 보세요"; return;}
+    if(v.ohm===null&&armed!==id){armed=id; probeReset(); showVerdict(); render(); return;}
     r=v.r;
   }
+  commitPin(id,r,v,e);
+}
+function commitPin(id,r,v,e){
   const k=keyOf(anchor,id), from=anchor, prev=checks[k]?{...checks[k]}:null;
   const keep=(e&&e.shiftKey)||$("lockAnc").checked;
   // 같은 결과로 이미 기록된 핀을 다시 누르면 지운다(토글). 다른 결과면 덮어쓴다. 계기 판정은 토글하지 않는다(다시 잰 것)
@@ -611,7 +620,7 @@ function tapPin(id,e){
   last={k,prev,anchor:from,text:`${from} ↔ ${id} ${del?"지움":r==="beep"?"삐":"안 울림"}${v?` (${v.ohm===null?"OL":fmtOhm(v.ohm)})`:""}`};
   if(!keep) anchor=null;
   meterReset(); if(v) tick(r==="beep");
-  if(del) delCheck(k); else saveCheck({a:from,b:id,r,t:new Date().toISOString(),...(v?{ohm:v.ohm,by:"meter"}:{})});
+  if(del) delCheck(k); else saveCheck({a:from,b:id,r,t:new Date().toISOString(),...(v?{ohm:v.ohm,by:"meter",...(v.raw?{raw:v.raw}:{})}:{})});
 }
 function undo(){
   if(!last) return; const L=last; last=null;
@@ -985,30 +994,47 @@ const OHM={"mΩ":1e-3,"Ω":1,"kΩ":1e3,"MΩ":1e6}, WIN_MS=10000, SERVICE=0xfff0;
 let dev=null, readings=[], meterOn=false;
 const thr=()=>Number($("thr").value)||0;
 const fmtOhm=o=>o>=1e6?(o/1e6).toPrecision(4)+" MΩ":o>=1e3?(o/1e3).toPrecision(4)+" kΩ":(+o.toPrecision(4))+" Ω";
-function meterReset(){readings=[]; showVerdict();}
+function meterReset(){readings=[]; armed=null; probeReset(); showVerdict();}
 function meterVerdict(){
   const now=Date.now(), rs=readings.filter(x=>now-x.t<=WIN_MS);
   if(!rs.length) return null;
-  const m=Math.min(...rs.map(x=>x.ohm??Infinity));
-  return {r:m<=thr()?"beep":"open",ohm:isFinite(m)?m:null};
+  const lo=rs.reduce((a,x)=>(x.ohm??Infinity)<(a.ohm??Infinity)?x:a);
+  return {r:(lo.ohm??Infinity)<=thr()?"beep":"open",ohm:lo.ohm,raw:lo.raw};
 }
 let lastShown="";
 function showVerdict(){
   const v=mode==="auto"&&anchor?meterVerdict():null;
-  $("meterVal").textContent=!meterOn?"계기 없음":(lastShown||"값 기다리는 중")+(v?` · 이번 최저 ${v.ohm===null?"OL":fmtOhm(v.ohm)} → ${v.r==="beep"?"삐":"안 울림"}`:"");
+  $("meterVal").textContent=!meterOn?"계기 없음":(lastShown||"값 기다리는 중")+(armed?` · ${armed} 대고 떼기 (끊겼으면 한 번 더)`:v?` · 이번 최저 ${v.ohm===null?"OL":fmtOhm(v.ohm)} → ${v.r==="beep"?"삐":"안 울림"}`:"");
 }
+// 계기 모드(통전↔저항 등)가 바뀌는 순간 계기가 0Ω 같은 과도 값을 보낸 일이 있다(2026-12-16, SELECT 누르자 정확히 0Ω 삐).
+// 그래서 모드가 바뀌면 QUIET_MS 동안 값을 판정에 쓰지 않고, 대고 떼기 감지도 처음부터 다시 한다. Ω·kΩ·MΩ 자동 범위 바뀜은 모드 바뀜이 아니다.
+const QUIET_MS=1500;
+let meterKind="", quietUntil=0;
 function onBytes(bytes){
   const r=DMM.decodeAuto(bytes);
   if(r.meter==="알 수 없음"||r.error) return;   // 묶음에서 잘려 나온 꼬리 조각
-  const k=OHM[r.unit];
+  const k=OHM[r.unit], kind=(r.mode||"")+"|"+(k?"Ω":r.unit), now=Date.now();
+  if(kind!==meterKind){meterKind=kind; quietUntil=now+QUIET_MS; readings=[]; probeReset();}
   lastShown=`${r.display} ${r.unit}`;
-  if(k){
+  if(k&&now>=quietUntil){
     const ohm=typeof r.value==="number"?r.value*k:null;   // null = OL(끊김)
-    readings.push({t:Date.now(),ohm}); if(readings.length>300) readings.shift();
-    swSample(ohm);
+    readings.push({t:now,ohm,raw:r.raw}); if(readings.length>300) readings.shift();
+    probeSample(ohm,r.raw);
     $("meterVal").classList.toggle("hit",ohm!==null&&ohm<=thr());
   } else $("meterVal").classList.remove("hit");
+  if(sw){$("swVal").textContent=lastShown; $("swVal").classList.toggle("hit",$("meterVal").classList.contains("hit"));}
   showVerdict();
+}
+// 대고 떼기 감지: 저항 값이 숫자로 나왔다가 OL 로 돌아오면 그 사이 가장 낮은 값(과 그 원래 바이트)을 넘긴다.
+// 차례로 훑기(sw)와 단추로 골라 둔 핀(armed)이 같이 쓴다
+let probe={touch:false,ohm:Infinity,raw:""}, armed=null;
+const probeReset=()=>{probe={touch:false,ohm:Infinity,raw:""};};
+function probeSample(ohm,raw){
+  if(ohm!==null){probe.touch=true; if(ohm<probe.ohm){probe.ohm=ohm; probe.raw=raw;} return;}
+  if(!probe.touch) return;
+  const got={r:probe.ohm<=thr()?"beep":"open",ohm:probe.ohm,raw:probe.raw}; probeReset();
+  if(sw) swRecord(got.r,got);
+  else if(armed&&anchor) commitPin(armed,got.r,got);
 }
 // 기록할 때 소리: 삐 = 높은 음, 안 울림 = 낮은 음 (화면을 안 봐도 무엇으로 적혔는지 알게)
 let actx=null;
@@ -1031,7 +1057,7 @@ function swStart(p){
   if(!meterOn){$("status").textContent="차례로 훑기는 계기를 연결해야 쓸 수 있습니다"; return;}
   const todo=pinsOf(p).map(q=>q.id).filter(id=>id!==anchor&&!checks[keyOf(anchor,id)]);
   if(!todo.length){$("status").textContent=`${p.id}는 기준 ${anchor}와 이미 다 쟀습니다`; return;}
-  sw={part:p.id,todo,i:0,touch:false,min:Infinity,hist:[],beeps:[]};
+  sw={part:p.id,todo,i:0,hist:[],beeps:[]}; armed=null; probeReset();
   $("sw").hidden=false; $("swLast").textContent=""; swShow();
   say(`${p.id}. ${pinNo(todo[0])}번`);
 }
@@ -1039,21 +1065,15 @@ function swShow(){
   $("swAnc").textContent=anchor; $("swProg").textContent=`${sw.i+1} / ${sw.todo.length}`; $("swPin").textContent=sw.todo[sw.i];
   $("swVal").textContent=lastShown||"값 기다리는 중";
 }
-function swSample(ohm){   // onBytes 가 저항 값마다 부른다. null = OL
-  if(!sw) return;
-  $("swVal").textContent=lastShown; $("swVal").classList.toggle("hit",ohm!==null&&ohm<=thr());
-  if(ohm!==null){sw.touch=true; sw.min=Math.min(sw.min,ohm); return;}
-  if(sw.touch) swRecord(sw.min<=thr()?"beep":"open",sw.min);
-}
-function swRecord(r,ohm){   // ohm 이 없으면 화면을 눌러 넘긴 것
+function swRecord(r,got){   // got(계기 값) 이 없으면 화면을 눌러 넘긴 것
   const id=sw.todo[sw.i], k=keyOf(anchor,id);
   sw.hist.push({k,prev:checks[k]?{...checks[k]}:null,beep:r==="beep"});
   if(r==="beep") sw.beeps.push(pinNo(id));
-  saveCheck({a:anchor,b:id,r,t:new Date().toISOString(),...(ohm!==undefined?{ohm,by:"meter"}:{})});
+  saveCheck({a:anchor,b:id,r,t:new Date().toISOString(),...(got?{ohm:got.ohm,by:"meter",raw:got.raw}:{})});
   tick(r==="beep");
   const word=r==="beep"?"삐":"끊김";
-  $("swLast").textContent=`방금: ${id} ${word}${ohm!==undefined?` (${fmtOhm(ohm)})`:""}`;
-  sw.touch=false; sw.min=Infinity; sw.i++;
+  $("swLast").textContent=`방금: ${id} ${word}${got?` (${fmtOhm(got.ohm)})`:""}`;
+  probeReset(); sw.i++;
   if(sw.i>=sw.todo.length){const p=sw.part, b=sw.beeps; swStop(`${p} 훑기 끝: 삐 ${b.length}개${b.length?` (${b.join("·")}번)`:""}`); say(`끝. 삐 ${b.length}개`); return;}
   swShow(); say(`${word}. ${pinNo(sw.todo[sw.i])}번`);
 }
@@ -1061,7 +1081,7 @@ function swBack(){
   if(!sw||!sw.hist.length) return;
   const h=sw.hist.pop(); if(h.beep) sw.beeps.pop();
   if(h.prev) saveCheck(h.prev); else delCheck(h.k);
-  sw.i--; sw.touch=false; sw.min=Infinity; $("swLast").textContent=`${sw.todo[sw.i]} 기록을 지웠습니다. 다시 재세요`;
+  sw.i--; probeReset(); $("swLast").textContent=`${sw.todo[sw.i]} 기록을 지웠습니다. 다시 재세요`;
   swShow(); say(`다시 ${pinNo(sw.todo[sw.i])}번`);
 }
 function swStop(msg){
@@ -1069,7 +1089,7 @@ function swStop(msg){
   if(msg) $("status").textContent=msg;
   render();
 }
-$("sw").addEventListener("click",()=>{if(sw&&!sw.touch) swRecord("open");});   // 리드가 닿아 있는 동안은 무시(떼면 저절로 적힘)
+$("sw").addEventListener("click",()=>{if(sw&&!probe.touch) swRecord("open");});   // 리드가 닿아 있는 동안은 무시(떼면 저절로 적힘)
 $("swBack").addEventListener("click",e=>{e.stopPropagation(); swBack();});
 $("swStop").addEventListener("click",e=>{e.stopPropagation(); swStop();});
 // 블루투스 요청이 답 없이 멈추는 일이 있어 시간 제한을 둔다(계기 시험 페이지와 같은 방식)
