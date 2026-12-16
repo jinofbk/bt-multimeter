@@ -1,6 +1,6 @@
 # 블루투스 멀티미터 시험기
 
-> OWON OW18E·ZOYI ZT-300AB 값을 크롬에서 받아 보기. 두 기종 일상 기능 실기기 대조 끝. 폰 주소 https://jinofbk.com/bt-multimeter/ 에서 통전 점검 써 볼 차례
+> OWON OW18E·ZOYI ZT-300AB 값을 크롬에서 받아 보기. 지금 상태와 다음 할 일은 README "## 상태" 절 한 곳에만 둠. 여기는 기능 체크 목록.
 
 - [x] 두 기종 해석 코드 + 예제 15개 검사
 - [x] 크롬 시험 페이지 (연결·큰 숫자·기록·CSV)
@@ -28,14 +28,9 @@
 여러 곳을 통전 모드로 확인할 때 손으로 적지 않기. 계기가 삑/안 울림을 적고, 뭘 쟀는지는 말(또는 목록)로 알려 줌.
 검사 방식의 본보기는 아티팩트 "기판 도통 지도"(기준 핀 하나 잡고 다른 핀을 훑어 쌍마다 삐/안 울림 기록).
 
-## 다음에 할 일 (순서대로)
-
-1. 폰에서 https://jinofbk.com/bt-multimeter/ 열어 실제 기판으로 써 봄. 안 되는 것·불편한 것을 모음.
-2. 그 결과로 다듬음. 예상되는 것: 폰 크롬이 리드 뗀 뒤 마이크를 저절로 못 켜면 켜는 방식 바꾸기, 핀 이름("유 사 점 삼")을 `U4.3` 꼴로 바꿔 적기, 판정 기준 Ω.
-3. "기판 도통 지도"와 잇기: 거기 "다음 측정" 목록을 목록 방식에 넣고, 점검 CSV 를 그 아티팩트 기록에 되돌려 넣기.
-
 ## 이어서 작업할 때 알아둘 것
 
 - PC 에서 `py serve.py` 로 열면(8740) 받은 값이 `frames.jsonl` 에 쌓이고 `POST /cmd` 로 페이지에 명령을 보낼 수 있음(README "원격 명령"). 폰 주소에서는 이 둘이 꺼져 있음.
 - `dmm-parser.js` 나 `page-template.html` 을 고치면 README 의 명령으로 `index.html` 을 다시 만들고 `node test-parser.js`(30개) 를 돌림. 폰 주소는 main 에 올리면 1분쯤 뒤 바뀜.
-- 폰 폭 확인: 이 PC 엔 Playwright 가 없음. 크롬 헤드리스는 창 폭이 500px 아래로 안 줄어서, 폭 360px iframe 에 넣은 페이지를 찍어야 함.
+- 폰 폭 확인: 이 PC 의 node 에는 Playwright 가 없지만 python 에는 있음(`from playwright.sync_api import sync_playwright`, viewport 폭 360 으로 바로 찍힘). 크롬 헤드리스를 직접 쓰면 창 폭이 500px 아래로 안 줄어 360px iframe 에 넣어 찍어야 함.
+- `map.html` 시험: 정적 서버(`python -m http.server 8739`)로 열고 주소 끝에 `?feed` 를 붙이면 `window.feed("E2 F2 00 00 48 00")` 로 계기 값을 넣을 수 있음. 저장소 토큰은 localStorage `ghTok`.
