@@ -106,14 +106,15 @@ th{color:var(--muted);font-weight:600}
   padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .dock .in{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .dock .anc{font-weight:600;font-variant-numeric:tabular-nums}
-.mode{display:flex;gap:4px}
-.mode button[aria-pressed="true"]{color:var(--panel);border-color:transparent}
-#mBeep[aria-pressed="true"]{background:var(--ok)} #mOpen[aria-pressed="true"]{background:var(--no)} #mDel[aria-pressed="true"]{background:var(--muted)}
+#recLine{display:flex;gap:8px;align-items:center;min-width:0}
+#modeBtn{min-width:88px;font-weight:600;color:var(--panel);border-color:transparent}
+#modeBtn[data-m="auto"]{background:var(--copper-fill)} #modeBtn[data-m="beep"]{background:var(--ok)} #modeBtn[data-m="open"]{background:var(--no)}
 /* 상태 안내·방금 기록은 바닥 막대에(누르는 손 가까이). 안내는 두 줄까지, 8초 뒤 지움(스크립트) */
 #status:not(:empty){order:5;flex-basis:100%;font-size:12px;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #lastWrap{display:flex;gap:8px;align-items:center;min-width:0}
 #lastTxt{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#meterVal.bad{color:var(--no);font-weight:600}
+#meterVal.bad,#btnMeter.bad{color:var(--no);font-weight:600}
+#btnMeter.bad{border-color:var(--no)}
 .x{padding:0 6px;font-size:12px}
 .edit{margin:0 0 12px;border:1px solid var(--line);border-radius:4px;padding:6px 12px}
 .edit summary{cursor:pointer;color:var(--muted);font-size:12px}
@@ -125,7 +126,6 @@ th{color:var(--muted);font-weight:600}
 #sync.bad{color:var(--no);font-weight:600}
 #meterVal{font-variant-numeric:tabular-nums;min-width:7em}
 #meterVal.hit{color:var(--ok);font-weight:600}
-#mAuto[aria-pressed="true"]{background:var(--copper-fill)}
 #sw{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;cursor:pointer;user-select:none;-webkit-user-select:none}
 #sw p{margin:0}
 .swPin{font-size:56px;font-weight:600;line-height:1.1}
@@ -160,8 +160,13 @@ th{color:var(--muted);font-weight:600}
   #keyIn{min-height:44px;box-sizing:border-box}
   label:has(>input[type=checkbox]){min-height:44px;display:flex;gap:6px;align-items:center}
   #photo{min-height:44px}
-  #status:not(:empty),#lastWrap{order:1} #lastWrap{flex-basis:100%} #lastTxt{flex:1}
-  .mode{order:2} #sync{order:3}
+  /* 바닥 막대는 한 줄: [모드][계기 값 또는 계기 연결][되돌리기][⋯]. 기준 핀은 바로 위 부품 칸에 나오니 빼고,
+     방금 기록은 8초 안내 줄로(스크립트). 계기 끊기는 ⋯ 안. 안내가 있을 때만 둘째 줄 */
+  #recLine{display:contents}
+  #modeBtn{order:-1} #lastWrap{order:1} #moreBtn{order:2} #status:not(:empty){order:3} #sync{order:4}
+  .ancWrap,#lastTxt{display:none}
+  body.meter-on #btnMeter,body:not(.meter-on) #meterVal{display:none}
+  #btnMeter{flex:1;min-width:0}
   input,select,#find,#filt,#thr,.edit input{font-size:16px}
   .bar{gap:6px 8px}
   .bar label{min-height:44px}
@@ -173,24 +178,22 @@ th{color:var(--muted);font-weight:600}
   .dock .in{gap:6px 8px}
   #meterVal{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #moreBtn{display:block;min-width:44px}
-  .mode{flex:1 0 100%} .mode button{flex:1;padding-inline:4px}
   #sync:not(.bad){display:none} #sync{flex-basis:100%}
   #more{display:none}
   #more:popover-open{display:grid;gap:8px;justify-items:start;margin:0;padding:12px;
-    inset:auto max(16px,env(safe-area-inset-right,0px)) calc(172px + env(safe-area-inset-bottom,0px)) auto;
+    inset:auto max(16px,env(safe-area-inset-right,0px)) calc(64px + env(safe-area-inset-bottom,0px)) auto;
     background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px}
   #more label{min-height:44px;display:flex;gap:6px;align-items:center}
 }
-/* 눕힌 폰: 높이가 모자라니 머리말은 제목만, 기록 모드는 계기 줄 끝에 붙여 바닥 막대를 줄인다 */
+/* 눕힌 폰: 높이가 모자라니 머리말은 제목만, 기록 모드·방금 기록은 계기 줄에 붙여 바닥 막대를 한 줄로 */
 @media (pointer:coarse) and (max-height:500px){
   body{padding-block:8px 140px}
   main{gap:8px}
   h1{font-size:16px} header .sub{display:none}
   #topRow{order:1}   /* 재는 중에는 보드를 안 바꾸니 아래로 */
   #wrap,#wrap.half,#detail{max-height:calc(100dvh - 150px)}
-  .mode{flex:0 0 auto;order:0} .mode button{flex:none;min-width:64px}
-  #meterVal{flex:1 1 0} #lastWrap{flex:2 1 0;order:0}   /* 방금 기록도 첫 줄에: 바닥 막대를 한 줄로 */
-  #more:popover-open{inset:auto max(16px,env(safe-area-inset-right,0px)) calc(116px + env(safe-area-inset-bottom,0px)) auto}
+  .ancWrap,#lastTxt{display:revert}   /* 가로는 자리가 있으니 기준 핀·방금 기록 글도 한 줄에 */
+  #meterVal{flex:1 1 0} #lastWrap{flex:2 1 0}
 }
 </style>
 </head><body>
@@ -283,18 +286,20 @@ th{color:var(--muted);font-weight:600}
 <div class="dock"><div class="in">
   <button id="btnMeter">계기 연결</button>
   <span id="meterVal" aria-live="polite">계기 없음</span>
-  <span>기준 핀 <span class="anc" id="anc">없음</span></span>
+  <span class="ancWrap">기준 핀 <span class="anc" id="anc">없음</span></span>
   <button id="moreBtn" popovertarget="more" aria-label="더보기">⋯</button>
-  <div class="mode" role="group" aria-label="기록 모드">
-    <button id="mAuto" aria-pressed="false" disabled title="핀을 누르면 계기에 나온 저항으로 삐/안 울림을 정해 적음">계기 값</button><button id="mBeep" aria-pressed="true">삐</button><button id="mOpen" aria-pressed="false">안 울림</button><button id="mDel" aria-pressed="false">지우기</button>
-  </div>
   <p id="status" aria-live="polite" style="margin:0"></p>
-  <!-- 방금 기록과 되돌리기: 폰에서도 ⋯ 안에 숨기지 않는다(잘못 누른 것을 리드를 든 채 바로 되돌리게) -->
-  <span id="lastWrap" hidden><span id="lastTxt"></span><button id="undoBtn">되돌리기<span class="pc"> (Ctrl+Z)</span></button></span>
+  <!-- 기록 모드는 단추 하나: 누를 때마다 계기 값 → 삐 → 안 울림(계기 없으면 삐 ↔ 안 울림). 지우기는 같은 결과로 한 번 더 누르기·되돌리기·목록 [지우기]로.
+       그 옆에 방금 기록과 되돌리기: 폰에서도 ⋯ 안에 숨기지 않는다(잘못 누른 것을 리드를 든 채 바로 되돌리게) -->
+  <span id="recLine">
+    <button id="modeBtn" data-m="beep" title="누를 때마다 바뀜: 계기 값(계기에 나온 저항으로 판정) → 삐 → 안 울림">삐</button>
+    <span id="lastWrap" hidden><span id="lastTxt"></span><button id="undoBtn">되돌리기<span class="pc"> (Ctrl+Z)</span></button></span>
+  </span>
   <!-- 폰: ⋯ 로 여는 작은 창. 넓은 화면: 막대 안에 그대로 펼침(display:contents) -->
   <div id="more" popover>
     <button id="clearAnc">기준 해제<span class="pc"> (Esc)</span></button>
     <label><input id="lockAnc" type="checkbox"> 기준 유지<span class="pc"> (Shift+클릭과 같음)</span></label>
+    <button class="ph" id="btnMeterOff">계기 끊기</button>
     <a class="ph" href="./">계기 시험 페이지</a>
   </div>
   <span class="note" style="margin:0" id="hint">핀 하나를 눌러 기준(고정 프로브)으로 정하세요.</span>
@@ -554,11 +559,11 @@ function drawDetail(N){
   if(fig) box.insertAdjacentHTML("beforeend",`<figure class="fig"><img src="${esc(fig)}" alt="${esc(p.id)} 뒷면 핀 번호"><figcaption class="note">뒷면을 DB1이 왼쪽 아래로 오게 든 방향입니다. 거꾸로 들면 번호가 1↔20처럼 뒤바뀌니 방향부터 맞추세요. 노란 네모가 1번(네모 패드)이고, 단추의 ■줄은 그 패드가 있는 줄입니다. 사진 판독이라 실물에서 네모 패드를 한 번 확인하세요.</figcaption></figure>`);
 }
 function drawPins(box,p,pins,N){
-  // 다른 핀을 누르면 무엇으로 적히는지 미리 말한다(처음 쓰는 사람이 둘러보려고 누른 것이 소리 없이 기록되지 않게)
-  const as={auto:"계기 값",beep:"삐",open:"안 울림",del:"기록 지움"}[mode];
-  box.insertAdjacentHTML("beforeend",`<p class="note">${anchor?`기준 <b class="mono">${esc(anchor)}</b> · 다른 핀을 누르면 "${as}"(으)로 적힙니다. 기준 핀을 다시 누르면 취소.`:"단추를 누르면 그 핀이 기준이 됩니다."}</p>`);
+  // 다른 핀을 누르면 무엇으로 적히는지 미리 말한다(처음 쓰는 사람이 둘러보려고 누른 것이 소리 없이 기록되지 않게). 폰에서 한 줄에 들어가게 짧게
+  const as={auto:"계기 값으로",beep:"삐로",open:"안 울림으로"}[mode];
+  box.insertAdjacentHTML("beforeend",`<p class="note">${anchor?`기준 <b class="mono">${esc(anchor)}</b> · 다른 핀은 ${as} 기록`:"단추를 누르면 그 핀이 기준이 됩니다"}</p>`);
   if(anchor){
-    box.insertAdjacentHTML("beforeend",`<p class="note"><button id="swGo"${meterOn?"":" disabled"}>▶ 차례로 훑기 (${esc(p.id)} 1번부터)</button> ${meterOn?"기준은 물려 둔 채 리드만 옮기면 됩니다. 이미 잰 핀은 건너뜁니다.":"계기를 먼저 연결하세요."}</p>`);
+    box.insertAdjacentHTML("beforeend",`<p class="note"><button id="swGo"${meterOn?"":" disabled"}>▶ 차례로 훑기 (${esc(p.id)} 1번부터)</button> ${meterOn?"잰 핀은 건너뜀":"계기 연결 뒤에"}</p>`);
     $("swGo").onclick=()=>swStart(p);
   }
   const grid=document.createElement("div"); grid.className="pins";
@@ -662,13 +667,15 @@ function render(){
   w.scrollLeft=wl; w.scrollTop=wt; pn.scrollTop=pt; window.scrollTo(sx,sy);
   $("anc").textContent=anchor||"없음";
   $("lastWrap").hidden=!last; if(last) $("lastTxt").textContent="방금: "+last.text;
+  // 폰 세로는 바닥 막대에 방금 기록 글을 두지 않으니 새 기록이 생길 때 8초 안내 줄로 보여 준다
+  if(last&&last!==lastSaid){lastSaid=last; if(matchMedia("(max-width:600px)").matches) $("status").textContent="방금: "+last.text;}
   $("boardSvg").style.touchAction=calib&&calib.kind==="box"?"none":"auto";
-  $("hint").textContent=calib&&calib.kind==="box"?`박스 다시 그리기: 사진 위에서 ${calib.p.id}를 감싸도록 드래그하세요. 떼면 저장됩니다. Esc로 취소.`:calib?`위치 맞추기: 사진에서 ${calib.p.id}의 ${calib.labels[calib.pts.length/2]}를 누르세요 (${calib.pts.length/2+1}/${calib.labels.length}). Esc로 취소.`:anchor&&mode==="auto"?`리드를 다른 핀에 대 본 뒤 그 핀을 누르면 계기 값으로 삐/안 울림을 적고 기준이 풀립니다(Shift+클릭·"기준 유지"면 기준을 남김). Esc로 기준 해제.`:anchor?`다른 핀을 누르면 "${mode==="beep"?"삐":mode==="open"?"안 울림":"지우기"}"로 기록하고 기준이 풀립니다. 기준을 남기려면 Shift+클릭(또는 "기준 유지"). 기준 핀을 다시 누르거나 Esc를 누르면 기준이 풀립니다.`:"핀 하나를 눌러 기준(고정 프로브)으로 정하세요.";
+  $("hint").textContent=calib&&calib.kind==="box"?`박스 다시 그리기: 사진 위에서 ${calib.p.id}를 감싸도록 드래그하세요. 떼면 저장됩니다. Esc로 취소.`:calib?`위치 맞추기: 사진에서 ${calib.p.id}의 ${calib.labels[calib.pts.length/2]}를 누르세요 (${calib.pts.length/2+1}/${calib.labels.length}). Esc로 취소.`:anchor&&mode==="auto"?`리드를 다른 핀에 대 본 뒤 그 핀을 누르면 계기 값으로 삐/안 울림을 적고 기준이 풀립니다(Shift+클릭·"기준 유지"면 기준을 남김). Esc로 기준 해제.`:anchor?`다른 핀을 누르면 "${MODES[mode]}"(으)로 기록하고 기준이 풀립니다. 기준을 남기려면 Shift+클릭(또는 "기준 유지"). 기준 핀을 다시 누르거나 Esc를 누르면 기준이 풀립니다.`:"핀 하나를 눌러 기준(고정 프로브)으로 정하세요.";
 }
 
 // ---- 기록
 // 기본: 한 번 이으면 기준이 풀린다(기준을 바꾸려다 기록되는 실수 방지). Shift+클릭 또는 "기준 유지"면 기준을 남겨 훑기.
-let last=null;   // 되돌리기용: 바로 전 기록 한 건
+let last=null, lastSaid=null;   // 되돌리기용: 바로 전 기록 한 건 / 안내 줄에 이미 보여 준 기록
 let tab="Nets";  // 지금 열린 목록 탭
 function tapPin(id,e){
   if(!anchor||anchor===id){anchor=anchor===id?null:id; meterReset(); render(); return;}
@@ -676,7 +683,7 @@ function tapPin(id,e){
   // 값이 OL 뿐이면 "아직 안 댔다"와 "끊겼다"를 가를 수 없으므로 바로 적지 않고 그 핀을 골라 둔다(armed):
   // 리드를 대고 떼면 그때 적고, 같은 핀을 한 번 더 누르면 안 울림으로 적는다.
   // 계기가 끊긴 채 "계기 값" 모드면 적지 않는다. 예전에는 끊기면 말없이 "삐"로 바뀌어, 화면을 안 보고 누른 핀이 전부 삐로 적혔다
-  if(mode==="auto"&&!meterOn){$("status").textContent="계기가 끊겨 기록하지 않았습니다. 다시 연결하거나 삐·안 울림을 직접 고르세요"; refuse(); return;}
+  if(mode==="auto"&&!meterOn){$("status").textContent="계기 끊김 · 기록 안 함 (다시 연결 또는 모드 바꾸기)"; refuse(); return;}
   let r=mode, v=null;
   if(mode==="auto"){
     v=meterVerdict();
@@ -702,6 +709,7 @@ function undo(){
   if(!last) return; const L=last; last=null;
   anchor=L.anchor;
   if(L.prev) saveCheck(L.prev); else delCheck(L.k);
+  $("status").textContent="되돌림: "+L.text;
 }
 function saveCheck(c){
   const k=keyOf(c.a,c.b); checks[k]=c; render(); push({f:"checks",k,v:c});
@@ -716,10 +724,10 @@ async function renumber(p,change){
   const after=pinsOf(p).filter(q=>q.xy), map={};
   for(const n in before){let best=null,bd=Infinity; for(const q of after){const d=(q.xy[0]-before[n][0])**2+(q.xy[1]-before[n][1])**2; if(d<bd){bd=d;best=q.n;}} map[n]=best;}
   const vals=Object.values(map);
-  if(!vals.length||new Set(vals).size!==vals.length){render(); if(vals.length) $("status").textContent=`${p.id}: 위치가 많이 달라져 기록 번호를 자동으로 옮기지 못했습니다`; return;}
+  if(!vals.length||new Set(vals).size!==vals.length){render(); if(vals.length) $("status").textContent=`${p.id}: 위치가 많이 달라 기록 번호는 그대로 둠`; return;}
   const re=id=>{const i=id.lastIndexOf("."); return id.slice(0,i)===p.id&&map[id.slice(i+1)]?p.id+"."+map[id.slice(i+1)]:id;};
   if(anchor) anchor=re(anchor);
-  try{ const n=await moveChecks(re); if(n) $("status").textContent=`${p.id}: 기록 ${n}개를 새 번호로 옮겼습니다`; }
+  try{ const n=await moveChecks(re); if(n) $("status").textContent=`${p.id}: 기록 ${n}개 새 번호로 옮김`; }
   catch(e){$("status").textContent="기록 옮기기 실패: "+(e&&e.code||"오류");}
 }
 // 핀 이름이 바뀌면(번호·부품 이름) 기록을 새 이름으로 옮긴다: 화면 먼저, 저장소는 지우고 다시 쓴다
@@ -776,7 +784,7 @@ async function addPart(box){
   meta.parts={...meta.parts,[k]:{ref:k,label:"",kind:"chip",n:2,box}};
   buildParts(); indexPins(); sel=PARTS.find(p=>p.key===k)||null; editOpen=k; render();
   await saveMetaFields(["parts"]);
-  $("status").textContent=`${k}를 추가했습니다. 아래 "부품 고치기"에서 이름·종류·핀 수를 정하세요`;
+  $("status").textContent=`${k} 추가함 · "부품 고치기"에서 이름·핀 수 정하기`;
 }
 // 180°: 맞춘 위치는 두 줄의 순서를 맞바꾸고, 모서리는 반대 모서리로
 function flipPart(p){
@@ -785,9 +793,13 @@ function flipPart(p){
   const [x0,y0,x1,y1]=boxOf(p), c=cornerOf(p)||((x1-x0)*W>(y1-y0)*H?"BL":"TL");
   savePartMeta("pin1",p.id,{BL:"TR",TR:"BL",TL:"BR",BR:"TL"}[c]);
 }
-const setMode=m=>{mode=m; for(const [id,v] of [["mAuto","auto"],["mBeep","beep"],["mOpen","open"],["mDel","del"]]) $(id).setAttribute("aria-pressed",String(m===v)); meterReset(); render();};
-$("mAuto").onclick=()=>setMode("auto");
-$("mBeep").onclick=()=>setMode("beep"); $("mOpen").onclick=()=>setMode("open"); $("mDel").onclick=()=>setMode("del");
+// 기록 모드 단추 하나: 누를 때마다 다음 모드로, 이름을 소리로도 읽는다(한 번 눌러 바뀌므로 화면을 안 봐도 알게)
+const MODES={auto:"계기 값",beep:"삐",open:"안 울림"};
+const setMode=m=>{mode=m; $("modeBtn").textContent=MODES[m]; $("modeBtn").dataset.m=m; meterReset(); render();};
+$("modeBtn").onclick=()=>{
+  const order=meterOn?["auto","beep","open"]:["beep","open"];   // 계기 없으면 "계기 값"은 건너뜀(끊긴 채 계기 값이면 다음은 삐)
+  const m=order[(order.indexOf(mode)+1)%order.length]; setMode(m); say(MODES[m]);
+};
 $("clearAnc").onclick=()=>{anchor=null;render();};
 $("undoBtn").onclick=undo;
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&last&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"")){e.preventDefault();undo();}});
@@ -1081,7 +1093,8 @@ let lastShown="";
 function showVerdict(){
   const v=mode==="auto"&&anchor?meterVerdict():null;
   const cut=!meterOn&&mode==="auto";   // 계기가 끊겼는데 모드는 계기 판정: 기록이 멈춘 상태
-  $("meterVal").classList.toggle("bad",cut);
+  $("meterVal").classList.toggle("bad",cut); $("btnMeter").classList.toggle("bad",cut);
+  if(!meterOn&&!$("btnMeter").disabled) $("btnMeter").textContent=cut?"계기 끊김 · 다시 연결":"계기 연결";
   $("meterVal").textContent=!meterOn?(cut?"계기 끊김 · 기록 멈춤":"계기 없음"):(lastShown||"값 기다리는 중")+(armed?` · ${armed} 대고 떼기 (끊겼으면 한 번 더)`:v?` · 이번 최저 ${v.ohm===null?"OL":fmtOhm(v.ohm)} → ${v.r==="beep"?"삐":"안 울림"}`:"");
 }
 // 계기 모드(통전↔저항 등)가 바뀌는 순간 계기가 0Ω 같은 과도 값을 보낸 일이 있다(2026-12-16, SELECT 누르자 정확히 0Ω 삐).
@@ -1140,9 +1153,9 @@ const say=t=>{try{speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance
 let sw=null;
 const pinNo=id=>id.slice(id.lastIndexOf(".")+1);
 function swStart(p){
-  if(!meterOn){$("status").textContent="차례로 훑기는 계기를 연결해야 쓸 수 있습니다"; refuse(); return;}
+  if(!meterOn){$("status").textContent="훑기는 계기를 연결한 뒤에"; refuse(); return;}
   const todo=pinsOf(p).map(q=>q.id).filter(id=>id!==anchor&&!checks[keyOf(anchor,id)]);
-  if(!todo.length){$("status").textContent=`${p.id}는 기준 ${anchor}와 이미 다 쟀습니다`; return;}
+  if(!todo.length){$("status").textContent=`${p.id}: 기준 ${anchor}와 다 잼`; return;}
   sw={part:p.id,todo,i:0,hist:[],beeps:[]}; armed=null; probeReset();
   $("sw").hidden=false; $("swLast").textContent=""; swShow();
   say(`${p.id}. ${pinNo(todo[0])}번`);
@@ -1190,23 +1203,23 @@ document.addEventListener("visibilitychange",keepAwake);
 function meterState(on,msg){
   const was=meterOn;
   meterOn=on; lastShown=""; $("btnMeter").textContent=on?"계기 끊기":"계기 연결"; $("btnMeter").disabled=false;
-  if(!on) swStop("계기 연결이 끊겨 차례로 훑기를 멈췄습니다. 다시 연결하고 훑기를 누르면 잰 핀은 건너뜁니다");
+  document.body.classList.toggle("meter-on",on);   // 폰: 연결되면 연결 단추 자리에 계기 값(끊기는 ⋯ 안)
+  if(!on) swStop("계기 끊겨 훑기 멈춤 · 다시 하면 잰 핀은 건너뜀");
   if(was&&!on){refuse(); say("계기 연결 끊김");}
-  $("mAuto").disabled=!on;
   // 끊겨도 모드는 그대로 둔다(수동 "삐"로 바꾸면 화면을 안 보는 사람이 잰 값과 상관없이 삐로 적는다). 다시 연결하거나 사람이 고를 때까지 기록이 멈춤
-  if(on&&mode!=="del") setMode("auto"); else render();
+  if(on) setMode("auto"); else render();
   if(msg) $("status").textContent=msg;
   showVerdict();
 }
 // ponytail: 연결 코드는 계기 시험 페이지(page-template.html)의 connect() 를 줄여 옮긴 것. 한쪽을 고치면 다른 쪽도
 async function connectMeter(){
   if(meterOn){try{dev.gatt.disconnect();}catch(e){} return;}
-  if(!navigator.bluetooth){$("status").textContent="이 브라우저는 블루투스를 못 씁니다. 안드로이드나 PC의 크롬에서 여세요"; return;}
-  $("btnMeter").disabled=true;
+  if(!navigator.bluetooth){$("status").textContent="블루투스 안 되는 브라우저 · 안드로이드·PC 크롬에서"; return;}
+  $("btnMeter").disabled=true; $("btnMeter").textContent="연결 중…";
   try{
     dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"BDM"},{namePrefix:"Bluetooth DMM"},{namePrefix:"ZY"},{services:[SERVICE]}],optionalServices:[SERVICE]});
     let trying=true;
-    dev.ongattserverdisconnected=()=>{if(!trying) meterState(false,"계기 연결이 끊겼습니다");};
+    dev.ongattserverdisconnected=()=>{if(!trying) meterState(false,"계기 연결 끊김");};
     let list;
     for(let i=1;;i++){
       try{list=await limit(8000,(async()=>(await (await dev.gatt.connect()).getPrimaryService(SERVICE)).getCharacteristics())()); break;}
@@ -1218,14 +1231,16 @@ async function connectMeter(){
       await limit(8000,c.startNotifications()); n++;
     }
     if(!n) throw new Error("알림 특성을 못 찾음");
-    trying=false; meterState(true,`계기 연결됨: ${dev.name||""}. 저항(Ω) 자리에 두세요 (통전 자리는 끊긴 핀에 값이 안 나와 저절로 못 넘어감)`); keepAwake();
+    // 저항 자리에 두라는 것: 통전 자리는 끊긴 핀에 값이 안 나와 훑기가 저절로 못 넘어감
+    trying=false; meterState(true,`계기 연결됨 ${dev.name||""} · 저항(Ω) 자리에 두기`); keepAwake();
   }catch(e){
     try{if(dev){dev.ongattserverdisconnected=null; dev.gatt.disconnect();}}catch(_){}
     const m=String(e&&e.message||e);
-    meterState(false,/cancel/i.test(m)?"계기 고르기를 취소했습니다":"계기 연결 실패: "+m);
+    meterState(false,/cancel/i.test(m)?"계기 고르기 취소":"계기 연결 실패: "+m);
   }
 }
 $("btnMeter").onclick=connectMeter;
+$("btnMeterOff").onclick=()=>{$("more").hidePopover?.(); connectMeter();};   // 폰 ⋯ 안의 "계기 끊기"(연결돼 있으면 끊음)
 // 바닥 막대의 안내는 누른 결과에 대한 것이라 8초 뒤 지운다(저장 실패처럼 계속 남아야 하는 것은 #sync 자리)
 let statusTimer=null;
 new MutationObserver(()=>{clearTimeout(statusTimer); if($("status").textContent) statusTimer=setTimeout(()=>{$("status").textContent="";},8000);}).observe($("status"),{childList:true,characterData:true,subtree:true});
