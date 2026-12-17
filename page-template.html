@@ -242,7 +242,7 @@
 
   function addLog(bytes, r) {
     if ($('chkPause').checked) return;
-    var t = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+    var t = new Date().toTimeString().slice(0, 8);   // 12:27:25 — 고정폭 기록 안에 한글 시각을 두지 않음
     var line = t + '  ' + DMM.hex(bytes) + (r.plain ? '\n          해독: ' + r.plain : '') + '\n          → ' + (r.display || r.error || '') + ' ' + (r.unit || '');
     logLines.unshift(line);
     if (logLines.length > 40) logLines.length = 40;

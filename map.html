@@ -65,7 +65,7 @@ svg text{font-family:var(--mono)}
 .part.pulse rect{animation:pulse 1.2s ease-in-out 3}
 @keyframes pulse{50%{stroke-opacity:.15}}
 @media (prefers-reduced-motion:reduce){.part.pulse rect{animation:none}}
-#find,#filt{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line-in);border-radius:4px;padding:4px 8px;min-width:0}
+#find,#filt,#askUrl{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line-in);border-radius:4px;padding:4px 8px;min-width:0}
 .cols{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
 /* 넓은 화면·가로 폰: 기판 왼쪽, 고른 부품의 핀 오른쪽(가로로 남는 자리를 핀 단추에 씀). 찾기·확대는 한 줄, 보기 설정·확정 사실·목록은 그 아래 */
 @media (min-width:900px), ((pointer:coarse) and (max-height:500px)){
@@ -139,7 +139,7 @@ th{color:var(--muted);font-weight:600}
 #more{display:contents}
 /* 손가락으로 누르는 화면(태블릿 포함)은 누르는 높이 44px */
 @media (pointer:coarse){
-  button,select,#find,#filt,#thr,.edit input{min-height:44px;box-sizing:border-box}
+  button,select,#find,#filt,#thr,#askUrl,.edit input{min-height:44px;box-sizing:border-box}
 }
 /* 폰(세로, 그리고 눕힌 폰): 지도가 화면을 차지하게. 바닥 막대는 계기·기준 핀·⋯ / (방금 기록) / 기록 모드, 나머지는 ⋯ 창으로.
    설명 글·단축키 안내는 뺀다 (기준 해제는 기준 핀을 다시 눌러도 됨) */
@@ -150,7 +150,7 @@ th{color:var(--muted);font-weight:600}
   header .link,#sub.desc{display:none}   /* 보드 설명·링크는 폰에서 뺌(링크는 ⋯ 안). 불러오는 중·오류 글은 보임 */
   #more .ph{display:flex;align-items:center;min-height:44px}
   #zOut,#zIn{width:44px}
-  button,select,#find,#filt,#thr,.edit input{min-height:44px;box-sizing:border-box}
+  button,select,#find,#filt,#thr,#askUrl,.edit input{min-height:44px;box-sizing:border-box}
   .opts>summary{padding:12px 0;font-size:14px}
   .edit summary{padding-block:12px;min-height:44px;box-sizing:border-box}
   /* 테두리를 접는 줄에 둬서 보드 칸과 같은 44px. display:flex 면 기본 ▶ 표시가 사라져 직접 그림 */
@@ -236,6 +236,7 @@ th{color:var(--muted);font-weight:600}
     <label><input id="showOpen" type="checkbox"> 안 울림 선</label>
     <label><input id="showTodo" type="checkbox" checked> 다음 측정 점선</label>
     <label>계기 삐 기준 <input id="thr" type="number" min="0" value="50" aria-label="통전 판정 기준 옴"> Ω 이하</label>
+    <label>자비스 주소 <input id="askUrl" type="url" size="26" placeholder="https://PC이름.ts.net" autocomplete="off" aria-label="자비스 중계 주소(PC)"></label>
   </div>
   </details>
   <div class="bar zbar">
@@ -279,6 +280,7 @@ th{color:var(--muted);font-weight:600}
   <p class="swPin mono" id="swPin"></p>
   <p class="swVal mono" id="swVal"></p>
   <p class="swLast" id="swLast"></p>
+  <p class="swLast" id="swAsk" hidden style="max-width:40em"></p>
   <p class="sub">리드를 대고 떼면 저절로 적고 다음 핀으로 갑니다.<br>값이 안 나오는 핀(끊김)은 화면 아무 데나 누르세요.</p>
   <p><button id="swBack">이전 핀</button> <button id="swStop">멈춤</button></p>
 </div>
@@ -1157,7 +1159,7 @@ function swStart(p){
   const todo=pinsOf(p).map(q=>q.id).filter(id=>id!==anchor&&!checks[keyOf(anchor,id)]);
   if(!todo.length){$("status").textContent=`${p.id}: 기준 ${anchor}와 다 잼`; return;}
   sw={part:p.id,todo,i:0,hist:[],beeps:[]}; armed=null; probeReset();
-  $("sw").hidden=false; $("swLast").textContent=""; swShow();
+  $("sw").hidden=false; $("swLast").textContent=""; $("swAsk").hidden=true; swShow();
   say(`${p.id}. ${pinNo(todo[0])}번`);
 }
 function swShow(){
@@ -1177,7 +1179,13 @@ function swRecord(r,got){   // got(계기 값) 이 없으면 화면을 눌러 �
     const b=sw.beeps, txt=b.length?`이어진 핀 ${b.length}개: ${b.join("·")}번`:"이어진 핀 없음";
     sw.done=`${sw.part} 훑기 끝 (기준 ${anchor}): ${txt}`;
     $("swPin").textContent="끝"; $("swProg").textContent=`${sw.part} ${sw.todo.length}핀`; $("swLast").textContent=txt; $("swVal").textContent="화면을 누르면 닫습니다";
-    say(`${sw.part} 끝. ${b.length?`이어진 핀 ${b.length}개. ${b.join(", ")}번`:"이어진 핀 없음"}`); return;
+    say(`${sw.part} 끝. ${b.length?`이어진 핀 ${b.length}개. ${b.join(", ")}번`:"이어진 핀 없음"}`);
+    const N=computeNets(), fnOf=id=>{const p=PARTS.find(x=>x.id===id.slice(0,id.lastIndexOf(".")));return p?pinsOf(p).find(q=>q.id===id)?.fn||"":"";};
+    askJarvis({event:"차례로 훑기 끝", part:sw.part, label:PARTS.find(x=>x.id===sw.part)?.label||"",
+      anchor, anchor_fn:fnOf(anchor), anchor_net:N.of[anchor]?.name||"",
+      pins:sw.todo.map(id=>{const c=checks[keyOf(anchor,id)]||{};return {pin:id,fn:fnOf(id),result:c.r==="beep"?"삐":"안 울림",ohm:c.ohm??null};}),
+      named_nets:N.list.filter(g=>g.name).map(g=>`${g.name} ${g.members.length}핀`)});
+    return;
   }
   swShow(); say(`${word}. ${pinNo(sw.todo[sw.i])}번`);
 }
@@ -1244,6 +1252,23 @@ $("btnMeterOff").onclick=()=>{$("more").hidePopover?.(); connectMeter();};   // 
 // 바닥 막대의 안내는 누른 결과에 대한 것이라 8초 뒤 지운다(저장 실패처럼 계속 남아야 하는 것은 #sync 자리)
 let statusTimer=null;
 new MutationObserver(()=>{clearTimeout(statusTimer); if($("status").textContent) statusTimer=setTimeout(()=>{$("status").textContent="";},8000);}).observe($("status"),{childList:true,characterData:true,subtree:true});
+// ---- 자비스: 훑기가 끝나면 결과를 PC 중계(serve.py /ask, 폰은 Tailscale 주소)로 보내 해석·다음 할 일을 소리로 듣는다. 주소가 비면 안 보냄
+const askUrl=()=>{try{return localStorage.getItem("askUrl")||"";}catch(e){return "";}};
+async function askJarvis(ev){
+  const url=askUrl().replace(/\/+$/,""); if(!url) return;
+  // ponytail: 답은 훑기 화면이 떠 있으면 거기 남고, 닫았으면 8초 안내 줄로. 닫은 뒤 실패도 8초면 사라짐
+  const show=t=>{const s=$("swAsk"); if(sw){s.hidden=false; s.textContent=t;} else $("status").textContent=t;};
+  show("자비스에게 묻는 중…");
+  try{
+    const r=await limit(60000,fetch(url+"/ask",{method:"POST",body:JSON.stringify(ev)}));   // text/plain 이라 사전 확인 없이 감
+    const j=await r.json().catch(()=>({error:`응답 ${r.status}`}));
+    if(!r.ok) throw new Error(j.error||`응답 ${r.status}`);
+    show(j.text);
+    const u=new SpeechSynthesisUtterance(j.text); u.lang="ko-KR"; u.rate=1.15; speechSynthesis.speak(u);   // say() 와 달리 앞말("끝. …")을 끊지 않고 뒤에 이어 읽음
+  }catch(e){show(`자비스 답 없음: ${e.message}`); refuse();}
+}
+try{$("askUrl").value=askUrl();}catch(e){}
+$("askUrl").addEventListener("input",()=>{try{localStorage.setItem("askUrl",$("askUrl").value.trim());}catch(e){}});
 try{$("thr").value=localStorage.getItem("thr")||50;}catch(e){}
 $("thr").addEventListener("change",()=>{try{localStorage.setItem("thr",$("thr").value);}catch(e){} showVerdict();});
 // 계기 없이 시험: 주소 끝에 ?feed 를 붙이면 window.feed("22 F1 04 00 16 00") 로 받은 값처럼 넣을 수 있다

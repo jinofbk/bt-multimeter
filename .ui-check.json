@@ -16,5 +16,8 @@
         "expect": "!document.getElementById('sw').hidden"}
      ]}
   ],
-  "skip": []
+  "skip": [
+    {"sel": "#log", "kinds": ["글꼴"], "why": "바이트 기록이라 줄 맞춤에 고정폭이 필요, 안의 '해독:' 같은 꼬리표만 한글"},
+    {"sel": "#swPin", "kinds": ["글자 크기"], "why": "떨어진 데서 흘끗 보는 다음 핀 이름(U1.2). 쓰임새가 큰 숫자와 같음"}
+  ]
 }

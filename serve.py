@@ -1,4 +1,4 @@
-"""멀티미터 시험 페이지용 로컬 서버 (파이썬 기본 기능만 씀).
+"""멀티미터 시험 페이지용 로컬 서버 (/ask 말고는 파이썬 기본 기능만 씀).
 실행: py serve.py  ->  크롬에서 http://localhost:8740
 
 페이지 -> 서버:  POST /log     받은 값·답장을 frames.jsonl 에 한 줄씩 쌓음
@@ -6,17 +6,55 @@
 명령 넣기:       POST /cmd     본문(JSON 한 줄)을 열려 있는 모든 페이지로 보냄. 응답 = 받은 페이지 수
   예) curl -X POST localhost:8740/cmd --data-binary "{\"cmd\":\"info\"}"
   명령 종류는 README "원격 명령" 절.
+자비스:          POST /ask     측정 이벤트(JSON)를 Claude 에 보내 소리로 읽을 답 {"text"} 를 돌려줌. 오간 것은 ask.jsonl
+  폰(https://jinofbk.com)은 Tailscale 로 이 PC 에 붙는다: tailscale serve --bg 8740. 이 길만 anthropic 패키지가 필요함
 """
 import functools
 import http.server
+import json
+import os
 import queue
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LOG = HERE / "frames.jsonl"
+ASK_LOG = HERE / "ask.jsonl"  # 회사 기판 핀 이름이 들어가니 저장소에 올리지 않음(.gitignore)
 PORT = 8740  # 8765 는 encar MCP 몫(C:/Programming/PORTS.md)
 ALLOWED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
+ASK_ORIGINS = ALLOWED_ORIGINS | {"https://jinofbk.com"}  # 폰 페이지는 /ask 만. /cmd·/log 는 PC 안에서만
+MODEL = "claude-opus-5-5"
+SYSTEM = (
+    "너는 작업대에서 멀티미터로 기판 도통을 재는 사람 옆의 조수다. 받은 JSON 은 방금 끝난 측정 이벤트다. "
+    "사람은 두 손에 리드를 들고 있어 화면을 못 보고 귀로만 듣는다. "
+    "한국어로 두세 문장, 소리 내어 읽기 좋게 답한다: 결과가 무엇을 뜻하는지(핀 기능을 근거로), 그리고 다음에 잴 것 하나. "
+    "핀 기능이나 넷 이름에 없는 것은 추측이라고 말한다. 목록·기호·마크다운은 쓰지 않는다."
+)
 pages = []  # 열려 있는 페이지마다 명령 대기줄 하나
+
+
+def api_key():
+    """credit.py 와 같은 자리: 환경 변수, 없으면 ~/.secrets/tokens.env. 값은 출력하지 않는다."""
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return os.environ["ANTHROPIC_API_KEY"]
+    f = Path.home() / ".secrets" / "tokens.env"
+    for line in f.read_text(encoding="utf-8").splitlines() if f.exists() else []:
+        if line.startswith(("ANTHROPIC_API_KEY=", "CLAUDE_API_KEY=")):
+            return line.split("=", 1)[1].strip().strip("\"'")
+    raise RuntimeError("API 키 없음 (~/.secrets/tokens.env 의 ANTHROPIC_API_KEY)")
+
+
+def ask(event):
+    import anthropic  # /ask 를 쓸 때만 필요. 나머지 길은 기본 기능만
+    r = anthropic.Anthropic(api_key=api_key()).beta.messages.create(
+        model=MODEL, max_tokens=4000, system=SYSTEM,
+        output_config={"effort": "low"},  # 귀로 듣는 짧은 답이라 빠른 쪽
+        betas=["server-side-fallback-2026-07-01"], extra_body={"fallbacks": "default"},  # 안전 분류기가 거절하면 다른 모델이 이어 받음
+        messages=[{"role": "user", "content": event}])
+    text = "".join(b.text for b in r.content if b.type == "text").strip()
+    if r.stop_reason == "refusal" or not text:
+        raise RuntimeError(f"답이 비었음 ({r.stop_reason})")
+    return text, r
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -45,12 +83,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         # 다른 웹사이트가 이 PC 브라우저를 통해 몰래 보내는 요청은 거절 (curl 은 Origin 이 없어 통과)
         origin = self.headers.get("Origin")
-        if origin and origin not in ALLOWED_ORIGINS:
+        if origin and origin not in (ASK_ORIGINS if self.path == "/ask" else ALLOWED_ORIGINS):
             return self.send_error(403)
         n = int(self.headers.get("Content-Length") or 0)
-        if self.path not in ("/log", "/cmd") or not 0 < n <= 4096:
+        if self.path not in ("/log", "/cmd", "/ask") or not 0 < n <= (16384 if self.path == "/ask" else 4096):
             return self.send_error(400)
-        line = self.rfile.read(n).decode("utf-8", "replace").replace("\r", " ").replace("\n", " ")
+        if self.path == "/ask":
+            return self.answer(origin, self.rfile.read(n).decode("utf-8", "replace"))
+        line =self.rfile.read(n).decode("utf-8", "replace").replace("\r", " ").replace("\n", " ")
         if self.path == "/log":
             with LOG.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
@@ -65,6 +105,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+    def answer(self, origin, body):
+        t0 = time.time()
+        rec = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": MODEL, "request": body}
+        try:
+            text, r = ask(body)
+            rec |= {"text": text, "response": r.to_dict()}
+            code, out = 200, {"text": text}
+        except Exception as e:
+            rec["error"] = repr(e)
+            code, out = 502, {"error": str(e)[:200]}
+        rec["ms"] = round((time.time() - t0) * 1000)
+        with ASK_LOG.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+        data = json.dumps(out, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    # ponytail: 페이지는 text/plain 으로 보내 사전 확인이 안 생기지만, 크롬의 사설망 접근 검사가 묻는 경우를 대비해 둠
+    def do_OPTIONS(self):
+        origin = self.headers.get("Origin")
+        if self.path != "/ask" or origin not in ASK_ORIGINS:
+            return self.send_error(403)
+        self.send_response(204)
+        for k, v in (("Access-Control-Allow-Origin", origin), ("Access-Control-Allow-Methods", "POST"),
+                     ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Allow-Private-Network", "true")):
+            self.send_header(k, v)
+        self.end_headers()
 
     def log_message(self, *args):  # 값마다 한 줄씩 찍히는 접속 기록은 끔
         pass
