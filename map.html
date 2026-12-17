@@ -6,16 +6,20 @@
 <style>
 /* 배치: 위 = 보드·확정 사실(접힘), 가운데 = 기판 그림, 아래 = 고른 부품 핀(누르는 곳) + 넷·기록·다음 측정 탭(칸 안에서 스크롤). 바닥 고정 막대 = 기준 핀과 기록 모드 */
 :root{
-  --bg:#f3f1ec; --panel:#fbfaf7; --fg:#22261f; --muted:#6c7065; --line:#d6d3c9;
+  --bg:#f3f1ec; --panel:#fbfaf7; --fg:#22261f; --muted:#63675c; --line:#d6d3c9; --line-in:#85897e; --copper-fill:#9a5522;
   --mask:#2f5a3c; --copper:#b4672c; --gnd:#3b4a8f; --vcc:#c0392b; --todo:#8a8f84; --ok:#2e7d4f; --no:#b23b3b; --anchor:#d9a400;
   --sans:"IBM Plex Sans KR",system-ui,sans-serif; --mono:"JetBrains Mono","IBM Plex Sans KR",ui-monospace,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33;
+  --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33; --line-in:#7d8378; --copper-fill:#e0955a;
   --mask:#5f9c70; --copper:#e0955a; --gnd:#8d9cf0; --vcc:#f0786a; --todo:#7d8378; --ok:#6cc48f; --no:#f08080; --anchor:#f2c94c; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33;
+  --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33; --line-in:#7d8378; --copper-fill:#e0955a;
   --mask:#5f9c70; --copper:#e0955a; --gnd:#8d9cf0; --vcc:#f0786a; --todo:#7d8378; --ok:#6cc48f; --no:#f08080; --anchor:#f2c94c; color-scheme:dark}
+[hidden]{display:none!important}
+/* 열쇠를 넣기 전에는 할 일 하나만(나머지는 눌러도 아무것도 안 됨) */
+body.nokey main>:not(header,#keyBox),body.nokey .dock{display:none}
+a{color:var(--fg);text-decoration-color:var(--line-in);text-underline-offset:2px}
 body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:13px;line-height:1.55;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 220px}
 main{max-width:1100px;margin:0 auto;display:grid;gap:16px}
@@ -26,13 +30,19 @@ h2{font-size:14px;margin:0 0 8px}
 #wrap{max-height:75vh}
 .opts>summary{cursor:pointer;color:var(--muted);font-size:12px}
 .opts>:not(summary)~*{margin-top:16px}
-@media (min-width:601px){.opts>summary{display:none}}
-select,button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:4px 10px;cursor:pointer}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--anchor);outline-offset:1px}
-.factsbox{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-width:0}
-.factsbox summary{cursor:pointer;font-weight:600}
+select,button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:4px 12px;cursor:pointer}
+select{border-color:var(--line-in)}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--fg);outline-offset:1px}
+/* 보드 고르기·확정 사실: 한 줄에 같은 높이·같은 테두리. 확정 사실을 펼치면 줄을 다 씀 */
+#boardPick{flex:1 1 140px;max-width:360px;min-width:0;display:flex} #boardPick select{flex:1;min-width:0}
+.factsbox{flex:1 1 140px;background:var(--panel);border:1px solid var(--line-in);border-radius:4px;min-width:0}
+.factsbox[open]{flex-basis:100%}
+.factsbox summary{cursor:pointer;font-weight:600;padding:4px 12px}
 .factsbox summary span{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
-.fgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px 24px;margin-top:10px;max-height:50vh;overflow:auto}
+.fgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px 24px;padding:0 12px 12px;max-height:50vh;overflow:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ph{display:none}
+#zOut,#zIn{min-width:32px;padding:0}
 .fgroup h3{font-size:12px;color:var(--copper);margin:0 0 4px}
 .facts{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:13px}
 .facts li{min-width:0;overflow-wrap:anywhere}
@@ -42,8 +52,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .fig figcaption{margin:4px 0 0}
 .bar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;color:var(--muted);font-size:12px}
 .bar label{display:flex;gap:6px;align-items:center}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:0;margin-right:4px;vertical-align:-1px}
 .boardwrap{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:auto;user-select:none;-webkit-user-select:none;touch-action:pan-x pan-y}
 .boardwrap image{pointer-events:none}
 svg text{font-family:var(--mono)}
@@ -55,10 +65,18 @@ svg text{font-family:var(--mono)}
 .part.pulse rect{animation:pulse 1.2s ease-in-out 3}
 @keyframes pulse{50%{stroke-opacity:.15}}
 @media (prefers-reduced-motion:reduce){.part.pulse rect{animation:none}}
-#find,#filt{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:4px 8px;min-width:0}
+#find,#filt{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line-in);border-radius:4px;padding:4px 8px;min-width:0}
 .cols{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
-@media (min-width:900px){.cols{grid-template-columns:3fr 2fr}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;min-width:0}
+/* 넓은 화면·가로 폰: 기판 왼쪽, 고른 부품의 핀 오른쪽(가로로 남는 자리를 핀 단추에 씀). 찾기·확대는 한 줄, 보기 설정·확정 사실·목록은 그 아래 */
+@media (min-width:900px), ((pointer:coarse) and (max-height:500px)){
+  main{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}
+  main>*{grid-column:1/-1}
+  .cols{display:contents}
+  #findForm,#wrap{grid-column:1} .zbar,#detail{grid-column:2}
+  #detail{max-height:75vh;overflow:auto}
+  #opts,main>.sub.pc,.cols>.card+.card{order:1}
+}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
 .note{color:var(--muted);margin:0 0 10px;font-size:12px}
 .pins{margin-bottom:16px;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
 .pin{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center;text-align:left;padding:6px 8px;border-left:4px solid var(--todo)}
@@ -73,7 +91,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.pill{display:inline-block;padding:0 7px;border-radius:9px;font-size:11px;font-weight:600;color:var(--bg)}
+.pill{display:inline-block;padding:0 6px;border-radius:4px;font-size:11px;font-weight:600;color:var(--bg)}
 .pill.beep{background:var(--ok)} .pill.open{background:var(--no)} .pill.todo{background:var(--todo)}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
 .tabs button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:transparent}
@@ -85,62 +103,94 @@ th{color:var(--muted);font-weight:600}
 .cnt{display:block;color:var(--muted);font-size:11px;white-space:nowrap}
 .warn{border-left:4px solid var(--no);padding:6px 10px;background:var(--panel)}
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);
-  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .dock .in{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
-.dock .anc{font-family:var(--mono);font-weight:600}
+.dock .anc{font-weight:600;font-variant-numeric:tabular-nums}
 .mode{display:flex;gap:4px}
-.mode button[aria-pressed="true"]{color:var(--bg);border-color:transparent}
-#mBeep[aria-pressed="true"]{background:var(--ok)} #mOpen[aria-pressed="true"]{background:var(--no)} #mDel[aria-pressed="true"]{background:var(--todo)}
-#status{font-size:12px;color:var(--muted)}
+.mode button[aria-pressed="true"]{color:var(--panel);border-color:transparent}
+#mBeep[aria-pressed="true"]{background:var(--ok)} #mOpen[aria-pressed="true"]{background:var(--no)} #mDel[aria-pressed="true"]{background:var(--muted)}
+/* 상태 안내·방금 기록은 바닥 막대에(누르는 손 가까이). 안내는 두 줄까지, 8초 뒤 지움(스크립트) */
+#status:not(:empty){order:5;flex-basis:100%;font-size:12px;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#lastWrap{display:flex;gap:8px;align-items:center;min-width:0}
+#lastTxt{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#meterVal.bad{color:var(--no);font-weight:600}
 .x{padding:0 6px;font-size:12px}
-.edit{margin:0 0 10px;border:1px solid var(--line);border-radius:5px;padding:6px 10px}
+.edit{margin:0 0 12px;border:1px solid var(--line);border-radius:4px;padding:6px 12px}
 .edit summary{cursor:pointer;color:var(--muted);font-size:12px}
 .edit label{display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0;max-width:100%}
 .edit label input{flex:1;min-width:0}
-.edit input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px 6px;min-width:0}
-#keyBox input{font:inherit;font-size:16px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:8px;min-width:0;flex:1}
-#keyBox ol{margin:6px 0;padding-left:20px;font-size:13px}
+.edit input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line-in);border-radius:4px;padding:4px 6px;min-width:0}
+#keyBox input{font:inherit;font-size:16px;color:var(--fg);background:var(--panel);border:1px solid var(--line-in);border-radius:4px;padding:8px;min-width:0;flex:1}
+#keyBox ol{margin:6px 0;padding-left:24px;font-size:13px}
 #sync.bad{color:var(--no);font-weight:600}
-#meterVal{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:7em}
+#meterVal{font-variant-numeric:tabular-nums;min-width:7em}
 #meterVal.hit{color:var(--ok);font-weight:600}
-#mAuto[aria-pressed="true"]{background:var(--copper)}
+#mAuto[aria-pressed="true"]{background:var(--copper-fill)}
 #sw{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;cursor:pointer;user-select:none;-webkit-user-select:none}
-#sw[hidden]{display:none}
 #sw p{margin:0}
 .swPin{font-size:56px;font-weight:600;line-height:1.1}
 .swVal{font-size:24px;color:var(--muted)}
 .swVal.hit{color:var(--ok)}
 .swLast{font-size:16px;min-height:1.55em}
 #sw button{min-height:44px;min-width:96px;font-size:14px}
-#thr{width:4.5em;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+#thr{width:4.5em;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line-in);border-radius:4px;padding:2px 6px}
 /* ⋯ 더보기: 넓은 화면은 단추 없이 막대 안에 펼침 */
 #moreBtn{display:none}
 #more{display:contents}
-/* 폰: 지도가 화면을 차지하게. 바닥 막대는 두 줄 고정(계기·기준 핀·⋯ / 기록 모드), 나머지는 ⋯ 창으로.
+/* 손가락으로 누르는 화면(태블릿 포함)은 누르는 높이 44px */
+@media (pointer:coarse){
+  button,select,#find,#filt,#thr,.edit input{min-height:44px;box-sizing:border-box}
+}
+/* 폰(세로, 그리고 눕힌 폰): 지도가 화면을 차지하게. 바닥 막대는 계기·기준 핀·⋯ / (방금 기록) / 기록 모드, 나머지는 ⋯ 창으로.
    설명 글·단축키 안내는 뺀다 (기준 해제는 기준 핀을 다시 눌러도 됨) */
-@media (max-width:600px){
+@media (max-width:600px), ((pointer:coarse) and (max-height:500px)){
   #hint,.pc{display:none}
   body{font-size:14px}
+  main{gap:8px}
+  header .link,#sub.desc{display:none}   /* 보드 설명·링크는 폰에서 뺌(링크는 ⋯ 안). 불러오는 중·오류 글은 보임 */
+  #more .ph{display:flex;align-items:center;min-height:44px}
+  #zOut,#zIn{width:44px}
   button,select,#find,#filt,#thr,.edit input{min-height:44px;box-sizing:border-box}
   .opts>summary{padding:12px 0;font-size:14px}
+  .edit summary{padding-block:12px;min-height:44px;box-sizing:border-box}
+  /* 테두리를 접는 줄에 둬서 보드 칸과 같은 44px. display:flex 면 기본 ▶ 표시가 사라져 직접 그림 */
+  .factsbox{border:0;background:none}
+  .factsbox summary{padding-block:0;min-height:44px;box-sizing:border-box;display:flex;align-items:center;background:var(--panel);border:1px solid var(--line-in);border-radius:4px}
+  .factsbox summary::before{content:"▸";margin-right:6px} .factsbox[open] summary::before{content:"▾"}
+  #keyIn{min-height:44px;box-sizing:border-box}
+  label:has(>input[type=checkbox]){min-height:44px;display:flex;gap:6px;align-items:center}
+  #photo{min-height:44px}
+  #status:not(:empty),#lastWrap{order:1} #lastWrap{flex-basis:100%} #lastTxt{flex:1}
+  .mode{order:2} #sync{order:3}
   input,select,#find,#filt,#thr,.edit input{font-size:16px}
   .bar{gap:6px 8px}
   .bar label{min-height:44px}
-  #findForm label{flex:1} #find{flex:1;width:0}
+  #find{flex:1;width:0}
   #wrap{max-height:calc(100dvh - 180px)}
   #wrap.half{max-height:45dvh}   /* 부품을 고르면 지도를 줄여 바로 밑의 핀 단추가 같이 보이게 */
   #detail h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   .dock{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
   .dock .in{gap:6px 8px}
-  #meterVal{min-width:0;flex:1}
+  #meterVal{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #moreBtn{display:block;min-width:44px}
   .mode{flex:1 0 100%} .mode button{flex:1;padding-inline:4px}
   #sync:not(.bad){display:none} #sync{flex-basis:100%}
   #more{display:none}
   #more:popover-open{display:grid;gap:8px;justify-items:start;margin:0;padding:12px;
-    inset:auto max(16px,env(safe-area-inset-right,0px)) calc(116px + env(safe-area-inset-bottom,0px)) auto;
+    inset:auto max(16px,env(safe-area-inset-right,0px)) calc(172px + env(safe-area-inset-bottom,0px)) auto;
     background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px}
   #more label{min-height:44px;display:flex;gap:6px;align-items:center}
+}
+/* 눕힌 폰: 높이가 모자라니 머리말은 제목만, 기록 모드는 계기 줄 끝에 붙여 바닥 막대를 줄인다 */
+@media (pointer:coarse) and (max-height:500px){
+  body{padding-block:8px 140px}
+  main{gap:8px}
+  h1{font-size:16px} header .sub{display:none}
+  #topRow{order:1}   /* 재는 중에는 보드를 안 바꾸니 아래로 */
+  #wrap,#wrap.half,#detail{max-height:calc(100dvh - 150px)}
+  .mode{flex:0 0 auto;order:0} .mode button{flex:none;min-width:64px}
+  #meterVal{flex:1 1 0} #lastWrap{flex:2 1 0;order:0}   /* 방금 기록도 첫 줄에: 바닥 막대를 한 줄로 */
+  #more:popover-open{inset:auto max(16px,env(safe-area-inset-right,0px)) calc(116px + env(safe-area-inset-bottom,0px)) auto}
 }
 </style>
 </head><body>
@@ -148,7 +198,7 @@ th{color:var(--muted);font-weight:600}
   <header>
     <h1 id="title">기판 도통 지도</h1>
     <p class="sub" id="sub">보드를 불러오는 중</p>
-    <p class="sub"><a href="./">계기 시험 페이지</a></p>
+    <p class="sub link"><a href="./">계기 시험 페이지</a></p>
   </header>
   <section class="card" id="keyBox" hidden>
     <h2>저장소 열쇠 넣기 (이 기기에서 처음 한 번)</h2>
@@ -162,17 +212,20 @@ th{color:var(--muted);font-weight:600}
     <form class="bar" id="keyForm" autocomplete="off"><input id="keyIn" type="password" aria-label="GitHub 토큰" placeholder="github_pat_…"><button>저장</button></form>
     <p class="note">열쇠는 이 기기 브라우저에만 저장됩니다. 폰을 잃어버리면 GitHub 설정에서 이 토큰을 지우면 됩니다.</p>
   </section>
-  <div class="bar" id="boardPick" hidden><label for="board">보드 <select id="board"></select></label></div>
-  <details class="factsbox" id="factsBox"><summary>확정 사실<span id="factsSum"></span></summary><div class="fgroups" id="facts"></div></details>
+  <!-- 보드 고르기와 확정 사실은 한 줄, 같은 높이. 확정 사실을 펼치면 그 아래 한 줄을 다 씀 -->
+  <div class="bar" id="topRow">
+    <span id="boardPick" hidden><label for="board" class="sr">보드</label><select id="board"></select></span>
+    <details class="factsbox" id="factsBox"><summary>확정 사실<span id="factsSum"></span></summary><div class="fgroups" id="facts"></div></details>
+  </div>
 
   <form class="bar" id="findForm" autocomplete="off">
-    <label for="find">찾기 <input id="find" list="partList" placeholder="R10 · U4 · R10.1" size="16"></label>
+    <label for="find" class="sr">부품 찾기</label><input id="find" list="partList" placeholder="부품·핀 찾기: R10 · U4 · R10.1" size="22">
     <button type="submit">찾기</button>
     <span id="findMsg"></span>
     <datalist id="partList"></datalist>
   </form>
-  <!-- 측정 중에 거의 안 바꾸는 것. 넓은 화면은 펼친 채(접는 줄 숨김), 폰은 접어서 시작 -->
-  <details class="opts" id="opts" open><summary>보기 설정</summary>
+  <!-- 측정 중에 거의 안 바꾸는 것. 접어서 시작 -->
+  <details class="opts" id="opts"><summary>보기 설정 (부품 추가·사진 겹치기·선·삐 기준 Ω)</summary>
   <div class="bar"><button id="addPart" type="button">부품 추가 (사진에 박스 그리기)</button><span id="hiddenParts"></span></div>
   <div class="bar">
     <label for="photo">사진 겹치기 <input id="photo" type="range" min="0" max="100" value="75"></label>
@@ -181,20 +234,18 @@ th{color:var(--muted);font-weight:600}
     <label><input id="showTodo" type="checkbox" checked> 다음 측정 점선</label>
     <label>계기 삐 기준 <input id="thr" type="number" min="0" value="50" aria-label="통전 판정 기준 옴"> Ω 이하</label>
   </div>
-  <div class="legend">
-    <span><i style="background:var(--gnd)"></i>GND</span><span><i style="background:var(--vcc)"></i>VCC</span>
-    <span><i style="background:var(--copper)"></i>이어진 것 확인됨</span><span><i style="background:var(--todo)"></i>아직 모름</span>
-    <span><i style="background:var(--anchor)"></i>기준 핀</span>
-  </div>
   </details>
   <div class="bar zbar">
-    <span class="pc">확대</span><button id="zOut" aria-label="축소">−</button><span class="mono" id="zLvl">100%</span><button id="zIn" aria-label="확대">+</button>
+    <button id="zOut" aria-label="축소" title="트랙패드 두 손가락 벌리기 · Ctrl+휠도 됨">−</button><span class="mono" id="zLvl">100%</span><button id="zIn" aria-label="확대">+</button>
     <button id="zFit">전체</button><button id="zSel">선택 부품으로</button>
-    <span class="pc">(트랙패드 두 손가락 벌리기 · Ctrl+휠 · 끌어서 이동)</span>
+    <div class="legend pc">
+      <span><i style="background:var(--gnd)"></i>GND</span><span><i style="background:var(--vcc)"></i>VCC</span>
+      <span><i style="background:var(--copper)"></i>이어짐 확인</span><span><i style="background:var(--todo)"></i>아직 모름</span>
+      <span><i style="background:var(--anchor)"></i>기준 핀</span>
+    </div>
   </div>
-  <p class="sub" id="status" aria-live="polite"></p>
   <div class="boardwrap" id="wrap"><svg id="boardSvg" role="img" aria-label="기판 부품 배치"></svg></div>
-  <p class="sub pc">위치는 AI가 사진을 보고 잡은 것이라 조금 어긋날 수 있습니다. 부품을 누르면 아래에 그 부품의 핀 단추가 나옵니다.</p>
+  <p class="sub pc">위치는 AI가 사진을 보고 잡은 것이라 조금 어긋날 수 있습니다. 부품을 누르면 그 부품의 핀 단추가 나옵니다.</p>
 
   <div class="cols">
     <section class="card" id="detail"><h2>부품을 고르세요</h2></section>
@@ -235,13 +286,16 @@ th{color:var(--muted);font-weight:600}
   <span>기준 핀 <span class="anc" id="anc">없음</span></span>
   <button id="moreBtn" popovertarget="more" aria-label="더보기">⋯</button>
   <div class="mode" role="group" aria-label="기록 모드">
-    <button id="mAuto" aria-pressed="false" disabled>계기가 판정</button><button id="mBeep" aria-pressed="true">삐</button><button id="mOpen" aria-pressed="false">안 울림</button><button id="mDel" aria-pressed="false">지우기</button>
+    <button id="mAuto" aria-pressed="false" disabled title="핀을 누르면 계기에 나온 저항으로 삐/안 울림을 정해 적음">계기 값</button><button id="mBeep" aria-pressed="true">삐</button><button id="mOpen" aria-pressed="false">안 울림</button><button id="mDel" aria-pressed="false">지우기</button>
   </div>
+  <p id="status" aria-live="polite" style="margin:0"></p>
+  <!-- 방금 기록과 되돌리기: 폰에서도 ⋯ 안에 숨기지 않는다(잘못 누른 것을 리드를 든 채 바로 되돌리게) -->
+  <span id="lastWrap" hidden><span id="lastTxt"></span><button id="undoBtn">되돌리기<span class="pc"> (Ctrl+Z)</span></button></span>
   <!-- 폰: ⋯ 로 여는 작은 창. 넓은 화면: 막대 안에 그대로 펼침(display:contents) -->
   <div id="more" popover>
     <button id="clearAnc">기준 해제<span class="pc"> (Esc)</span></button>
     <label><input id="lockAnc" type="checkbox"> 기준 유지<span class="pc"> (Shift+클릭과 같음)</span></label>
-    <span id="lastWrap" hidden><span class="mono" id="lastTxt"></span> <button id="undoBtn">되돌리기<span class="pc"> (Ctrl+Z)</span></button></span>
+    <a class="ph" href="./">계기 시험 페이지</a>
   </div>
   <span class="note" style="margin:0" id="hint">핀 하나를 눌러 기준(고정 프로브)으로 정하세요.</span>
   <span class="note" style="margin:0" id="sync" aria-live="polite">저장소 확인 중</span>
@@ -500,9 +554,11 @@ function drawDetail(N){
   if(fig) box.insertAdjacentHTML("beforeend",`<figure class="fig"><img src="${esc(fig)}" alt="${esc(p.id)} 뒷면 핀 번호"><figcaption class="note">뒷면을 DB1이 왼쪽 아래로 오게 든 방향입니다. 거꾸로 들면 번호가 1↔20처럼 뒤바뀌니 방향부터 맞추세요. 노란 네모가 1번(네모 패드)이고, 단추의 ■줄은 그 패드가 있는 줄입니다. 사진 판독이라 실물에서 네모 패드를 한 번 확인하세요.</figcaption></figure>`);
 }
 function drawPins(box,p,pins,N){
-  box.insertAdjacentHTML("beforeend",`<p class="note">${anchor?`기준 <b class="mono">${esc(anchor)}</b> 와의 관계가 단추 아래에 나옵니다.`:"단추를 누르면 그 핀이 기준이 됩니다."}</p>`);
+  // 다른 핀을 누르면 무엇으로 적히는지 미리 말한다(처음 쓰는 사람이 둘러보려고 누른 것이 소리 없이 기록되지 않게)
+  const as={auto:"계기 값",beep:"삐",open:"안 울림",del:"기록 지움"}[mode];
+  box.insertAdjacentHTML("beforeend",`<p class="note">${anchor?`기준 <b class="mono">${esc(anchor)}</b> · 다른 핀을 누르면 "${as}"(으)로 적힙니다. 기준 핀을 다시 누르면 취소.`:"단추를 누르면 그 핀이 기준이 됩니다."}</p>`);
   if(anchor){
-    box.insertAdjacentHTML("beforeend",`<p class="note"><button id="swGo">▶ 차례로 훑기 (${esc(p.id)} 1번부터)</button> 기준은 물려 둔 채 리드만 옮기면 됩니다. 이미 잰 핀은 건너뜁니다.</p>`);
+    box.insertAdjacentHTML("beforeend",`<p class="note"><button id="swGo"${meterOn?"":" disabled"}>▶ 차례로 훑기 (${esc(p.id)} 1번부터)</button> ${meterOn?"기준은 물려 둔 채 리드만 옮기면 됩니다. 이미 잰 핀은 건너뜁니다.":"계기를 먼저 연결하세요."}</p>`);
     $("swGo").onclick=()=>swStart(p);
   }
   const grid=document.createElement("div"); grid.className="pins";
@@ -595,7 +651,8 @@ function drawSide(N){
   $("todoPairs").innerHTML=todo.join("")||`<tr><td>지금은 없습니다.</td></tr>`;
   $("todoHint").hidden=!T.noGnd;
   $("checks").innerHTML=rows.join("")||`<tr><td colspan="3">${fq||filtering()?"이 조건에 맞는 기록이 없습니다.":"기록이 아직 없습니다."}</td></tr>`;
-  $("checks").querySelectorAll("button.x").forEach(b=>b.addEventListener("click",()=>delCheck(b.dataset.k)));
+  // 목록에서 지운 것도 핀으로 지운 것처럼 "방금 … 지움 [되돌리기]"·Ctrl+Z 로 되살린다
+  $("checks").querySelectorAll("button.x").forEach(b=>b.addEventListener("click",()=>{const k=b.dataset.k, c=checks[k]; if(c) last={k,prev:{...c},anchor,text:`${c.a} ↔ ${c.b} 지움`}; delCheck(k);}));
 }
 function render(){
   if(!B) return; const N=computeNets();
@@ -615,15 +672,17 @@ let last=null;   // 되돌리기용: 바로 전 기록 한 건
 let tab="Nets";  // 지금 열린 목록 탭
 function tapPin(id,e){
   if(!anchor||anchor===id){anchor=anchor===id?null:id; meterReset(); render(); return;}
-  // "계기가 판정": 기준을 정한(또는 앞 기록을 한) 뒤 들어온 저항 값 중 가장 낮은 것으로 삐/안 울림을 정한다.
+  // "계기 값"(mode auto): 기준을 정한(또는 앞 기록을 한) 뒤 들어온 저항 값 중 가장 낮은 것으로 삐/안 울림을 정한다.
   // 값이 OL 뿐이면 "아직 안 댔다"와 "끊겼다"를 가를 수 없으므로 바로 적지 않고 그 핀을 골라 둔다(armed):
   // 리드를 대고 떼면 그때 적고, 같은 핀을 한 번 더 누르면 안 울림으로 적는다.
+  // 계기가 끊긴 채 "계기 값" 모드면 적지 않는다. 예전에는 끊기면 말없이 "삐"로 바뀌어, 화면을 안 보고 누른 핀이 전부 삐로 적혔다
+  if(mode==="auto"&&!meterOn){$("status").textContent="계기가 끊겨 기록하지 않았습니다. 다시 연결하거나 삐·안 울림을 직접 고르세요"; refuse(); return;}
   let r=mode, v=null;
   if(mode==="auto"){
     v=meterVerdict();
     // 방금 기록해 판정 창이 비었는데 계기가 저항·통전 자리면 OL 과 같다(다음 값이 아직 안 왔을 뿐)
     if(!v&&meterKind.endsWith("|Ω")) v={r:"open",ohm:null};
-    if(!v){$("status").textContent="계기 저항 값이 없어 기록하지 않았습니다. 계기가 통전·저항 자리인지 보세요"; return;}
+    if(!v){$("status").textContent="값 없음 · 기록 안 함 (계기를 저항 자리에)"; refuse(); return;}
     if(v.ohm===null&&armed!==id){armed=id; probeReset(); showVerdict(); render(); return;}
     r=v.r;
   }
@@ -636,7 +695,7 @@ function commitPin(id,r,v,e){
   const del=r==="del"||(!v&&prev&&prev.r===r);
   last={k,prev,anchor:from,text:`${from} ↔ ${id} ${del?"지움":r==="beep"?"삐":"안 울림"}${v?` (${v.ohm===null?"OL":fmtOhm(v.ohm)})`:""}`};
   if(!keep) anchor=null;
-  meterReset(); if(v) tick(r==="beep");
+  meterReset(); if(!del) tick(r==="beep");   // 손으로 적어도 소리로 무엇이 적혔는지 알게
   if(del) delCheck(k); else saveCheck({a:from,b:id,r,t:new Date().toISOString(),...(v?{ohm:v.ohm,by:"meter",...(v.raw?{raw:v.raw}:{})}:{})});
 }
 function undo(){
@@ -946,7 +1005,7 @@ function showSync(){
     :syncedAt?`저장소와 맞음 · ${syncedAt.toLocaleTimeString("ko-KR",{hour12:false})}`:"저장소와 맞음";
 }
 function showKey(why){
-  $("keyBox").hidden=false;
+  $("keyBox").hidden=false; document.body.classList.add("nokey");
   if(why) $("keyWhy").textContent=why;
   $("sub").textContent="저장소 열쇠가 있어야 기판을 불러옵니다";
   $("keyIn").focus();
@@ -955,7 +1014,7 @@ $("keyForm").addEventListener("submit",e=>{
   e.preventDefault();
   const t=$("keyIn").value.trim(); if(!t) return;
   try{localStorage.setItem(KEY,t);}catch(err){}
-  $("keyIn").value=""; $("keyBox").hidden=true; start();
+  $("keyIn").value=""; $("keyBox").hidden=true; document.body.classList.remove("nokey"); start();
 });
 
 const EMPTY=()=>({facts:[],todo:[],names:{},pin1:{},pin1ok:{},pinpos:{},boxes:{},parts:{}});
@@ -964,7 +1023,7 @@ let opening=0;
 async function openBoard(id){
   const my=++opening;
   const nb=BOARDS.find(b=>b.id===id)||BOARDS[0];
-  $("sub").textContent=`${nb.title} 불러오는 중…`;
+  $("sub").textContent=`${nb.title} 불러오는 중…`; $("sub").classList.remove("desc");   // 불러오는 중·오류 글은 폰에서도 보임
   try{
     const [j,img,d]=await Promise.all([getRaw(nb.parts),imgUrl(nb.image),boardData(nb.id)]);
     const fig={}; for(const [k,v] of Object.entries(nb.fig||{})) fig[k]=await imgUrl(v);
@@ -976,7 +1035,7 @@ async function openBoard(id){
     BASE=j.parts.map((p,i)=>({...p,id:p.ref!=="?"&&seen[p.ref]===1?p.ref:"x"+i}));
     meta={...EMPTY(),...d.meta}; checks=d.checks; anchor=null; calib=null; meterReset();
     sel=null; buildParts(); sel=PARTS.find(p=>p.id==="U1")||null;
-    $("title").textContent=B.title+" 도통 지도"; $("sub").textContent=B.sub||"";
+    $("title").textContent=B.title+" 도통 지도"; $("sub").textContent=B.sub||""; $("sub").classList.add("desc");
     indexPins(); render(); showSync();
   }catch(e){
     if(my!==opening) return;
@@ -1021,7 +1080,9 @@ function meterVerdict(){
 let lastShown="";
 function showVerdict(){
   const v=mode==="auto"&&anchor?meterVerdict():null;
-  $("meterVal").textContent=!meterOn?"계기 없음":(lastShown||"값 기다리는 중")+(armed?` · ${armed} 대고 떼기 (끊겼으면 한 번 더)`:v?` · 이번 최저 ${v.ohm===null?"OL":fmtOhm(v.ohm)} → ${v.r==="beep"?"삐":"안 울림"}`:"");
+  const cut=!meterOn&&mode==="auto";   // 계기가 끊겼는데 모드는 계기 판정: 기록이 멈춘 상태
+  $("meterVal").classList.toggle("bad",cut);
+  $("meterVal").textContent=!meterOn?(cut?"계기 끊김 · 기록 멈춤":"계기 없음"):(lastShown||"값 기다리는 중")+(armed?` · ${armed} 대고 떼기 (끊겼으면 한 번 더)`:v?` · 이번 최저 ${v.ohm===null?"OL":fmtOhm(v.ohm)} → ${v.r==="beep"?"삐":"안 울림"}`:"");
 }
 // 계기 모드(통전↔저항 등)가 바뀌는 순간 계기가 0Ω 같은 과도 값을 보낸 일이 있다(2026-12-16, SELECT 누르자 정확히 0Ω 삐).
 // 그래서 모드가 바뀌면 QUIET_MS 동안 값을 판정에 쓰지 않고, 대고 떼기 감지도 처음부터 다시 한다. Ω·kΩ·MΩ 자동 범위 바뀜은 모드 바뀜이 아니다.
@@ -1069,6 +1130,8 @@ function tick(hi){
     o.start(); o.stop(actx.currentTime+(hi?.08:.18));
   }catch(e){}
 }
+// 기록하지 않았을 때: 낮은 음 두 번(눌렀는데 아무 일도 없는 것처럼 보이지 않게)
+const refuse=()=>{tick(false); setTimeout(()=>tick(false),250);};
 // 소리로 읽기: 화면을 안 봐도 다음 핀 번호를 알게. 앞말이 안 끝났으면 끊고 새 말을 한다
 const say=t=>{try{speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang="ko-KR"; u.rate=1.15; speechSynthesis.speak(u);}catch(e){}};
 // ---- 차례로 훑기: 기준을 물려 둔 채 한 부품의 핀을 번호 순서로 잰다.
@@ -1077,7 +1140,7 @@ const say=t=>{try{speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance
 let sw=null;
 const pinNo=id=>id.slice(id.lastIndexOf(".")+1);
 function swStart(p){
-  if(!meterOn){$("status").textContent="차례로 훑기는 계기를 연결해야 쓸 수 있습니다"; return;}
+  if(!meterOn){$("status").textContent="차례로 훑기는 계기를 연결해야 쓸 수 있습니다"; refuse(); return;}
   const todo=pinsOf(p).map(q=>q.id).filter(id=>id!==anchor&&!checks[keyOf(anchor,id)]);
   if(!todo.length){$("status").textContent=`${p.id}는 기준 ${anchor}와 이미 다 쟀습니다`; return;}
   sw={part:p.id,todo,i:0,hist:[],beeps:[]}; armed=null; probeReset();
@@ -1125,10 +1188,13 @@ const limit=(ms,p)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Er
 const keepAwake=()=>{if(navigator.wakeLock&&meterOn&&document.visibilityState==="visible") navigator.wakeLock.request("screen").catch(()=>{});};
 document.addEventListener("visibilitychange",keepAwake);
 function meterState(on,msg){
+  const was=meterOn;
   meterOn=on; lastShown=""; $("btnMeter").textContent=on?"계기 끊기":"계기 연결"; $("btnMeter").disabled=false;
   if(!on) swStop("계기 연결이 끊겨 차례로 훑기를 멈췄습니다. 다시 연결하고 훑기를 누르면 잰 핀은 건너뜁니다");
+  if(was&&!on){refuse(); say("계기 연결 끊김");}
   $("mAuto").disabled=!on;
-  if(on&&mode!=="del") setMode("auto"); else if(!on&&mode==="auto") setMode("beep");
+  // 끊겨도 모드는 그대로 둔다(수동 "삐"로 바꾸면 화면을 안 보는 사람이 잰 값과 상관없이 삐로 적는다). 다시 연결하거나 사람이 고를 때까지 기록이 멈춤
+  if(on&&mode!=="del") setMode("auto"); else render();
   if(msg) $("status").textContent=msg;
   showVerdict();
 }
@@ -1160,7 +1226,9 @@ async function connectMeter(){
   }
 }
 $("btnMeter").onclick=connectMeter;
-if(matchMedia("(max-width:600px)").matches) $("opts").open=false;
+// 바닥 막대의 안내는 누른 결과에 대한 것이라 8초 뒤 지운다(저장 실패처럼 계속 남아야 하는 것은 #sync 자리)
+let statusTimer=null;
+new MutationObserver(()=>{clearTimeout(statusTimer); if($("status").textContent) statusTimer=setTimeout(()=>{$("status").textContent="";},8000);}).observe($("status"),{childList:true,characterData:true,subtree:true});
 try{$("thr").value=localStorage.getItem("thr")||50;}catch(e){}
 $("thr").addEventListener("change",()=>{try{localStorage.setItem("thr",$("thr").value);}catch(e){} showVerdict();});
 // 계기 없이 시험: 주소 끝에 ?feed 를 붙이면 window.feed("22 F1 04 00 16 00") 로 받은 값처럼 넣을 수 있다

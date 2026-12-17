@@ -1,0 +1,20 @@
+{
+  "name": "블루투스 멀티미터 · 기판 도통 지도",
+  "scene": "작업대에서 한 손에 계기 리드를 들고, 폰은 기판 옆에 세워 두고 흘끗 보며 핀을 차례로 잰다. 사진과 기록을 정리할 때는 PC에서 연다",
+  "ref": [],
+  "code": ["map.html", "page-template.html", "dmm-parser.js"],
+  "pages": [
+    {"name": "계기시험", "url": "http://ui.local/index.html", "dist": ".",
+     "states": [{"name": "예제값", "do": "document.getElementById('btnDemo').click()", "wait": 4000, "expect": "document.getElementById('btnDemo') !== null"}]},
+    {"name": "도통지도", "url": "http://ui.local/map.html?feed", "dist": ".",
+     "states": [
+       {"name": "보드열림", "do": "(async()=>{localStorage.setItem('ghTok','{{env:GH_TOKEN}}'); await start(); document.getElementById('keyBox').hidden=true; document.body.classList.remove('nokey');})()", "wait": 3000,
+        "expect": "document.getElementById('keyBox').hidden && document.querySelectorAll('#boardSvg .part').length > 0"},
+       {"name": "기준핀_계기", "do": "(async()=>{localStorage.setItem('ghTok','{{env:GH_TOKEN}}'); await start(); document.getElementById('keyBox').hidden=true; document.body.classList.remove('nokey'); anchor=sel.id+'.1'; window.feed('E2 F2 00 00 48 00'); render();})()", "wait": 3000,
+        "expect": "document.getElementById('anc').textContent !== '없음'"},
+       {"name": "차례로훑기", "do": "(async()=>{localStorage.setItem('ghTok','{{env:GH_TOKEN}}'); await start(); document.getElementById('keyBox').hidden=true; document.body.classList.remove('nokey'); anchor=sel.id+'.1'; window.feed('E2 F2 00 00 48 00'); render(); swStart(sel);})()", "wait": 2000,
+        "expect": "!document.getElementById('sw').hidden"}
+     ]}
+  ],
+  "skip": []
+}

@@ -4,50 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>블루투스 멀티미터 시험기</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
-  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --fg:#1b1d21; --muted:#6b7280; --line:#e3e5e8; --accent:#2563eb; --ok:#15803d; --bad:#b91c1c; --on-accent:#fff; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#111317; --card:#1b1e24; --fg:#e8eaed; --muted:#9aa0a6; --line:#2c3038; --accent:#60a5fa; --ok:#4ade80; --bad:#f87171; --on-accent:#111317; } }
+  /* 색·글꼴·둥글기는 기판 도통 지도(map.html)와 같은 집으로 맞춤 */
+  :root { color-scheme: light dark; --bg:#f3f1ec; --card:#fbfaf7; --fg:#22261f; --muted:#63675c; --line:#d6d3c9; --line-in:#85897e; --accent:#2f5a3c; --ok:#2e7d4f; --bad:#b23b3b; --on-accent:#fbfaf7; --shadow-lg:0 6px 20px rgb(0 0 0 / .18);
+    --sans:"IBM Plex Sans KR",system-ui,sans-serif; --mono:"JetBrains Mono","IBM Plex Sans KR",ui-monospace,monospace; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#171a17; --card:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33; --line-in:#7d8378; --accent:#5f9c70; --ok:#6cc48f; --bad:#f08080; --on-accent:#171a17; } }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; background:var(--bg); color:var(--fg); }
+  [hidden] { display:none !important; }
+  body { margin:0; font-family: var(--sans); font-size:13px; line-height:1.55; background:var(--bg); color:var(--fg); }
+  a { color:var(--fg); text-decoration-color:var(--line-in); text-underline-offset:2px; }
   main { max-width: 720px; margin: 0 auto; padding: 16px; display:flex; flex-direction:column; gap:12px; }
-  h1 { font-size: 1.15rem; margin: 4px 0; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  h1 { font-size: 16px; margin: 4px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  button { font: inherit; padding: 10px 14px; border-radius: 10px; border:1px solid var(--line); background:var(--card); color:var(--fg); min-height:44px; cursor:pointer; white-space:nowrap; }
-  button.primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  button { font: inherit; font-size:12px; padding: 8px 12px; border-radius: 4px; border:1px solid var(--line); background:var(--card); color:var(--fg); min-height:44px; cursor:pointer; white-space:nowrap; }
+  button.primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:600; }
   button:disabled { opacity:.45; cursor:default; }
-  #status { color:var(--muted); font-size:.9rem; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline:2px solid var(--fg); outline-offset:1px; }
+  #status { color:var(--muted); font-size:12px; }
   #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
-  .big { font-size: clamp(2.6rem, 14vw, 4.6rem); font-variant-numeric: tabular-nums; font-weight:600; line-height:1.1; text-align:right; }
-  .big small { font-size: .45em; font-weight:500; margin-left:.2em; }
-  .meta { display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:.95rem; flex-wrap:wrap; }
-  .chips span { display:inline-block; padding:2px 8px; margin:2px; border-radius:999px; border:1px solid var(--line); font-size:.8rem; }
-  pre { margin:0; max-height: 260px; overflow:auto; font-size:.78rem; line-height:1.4; white-space:pre-wrap; word-break:break-all; }
-  label { font-size:.9rem; color:var(--muted); display:flex; gap:6px; align-items:center; }
-  .warn { color:var(--bad); font-size:.9rem; }
-  #toast { position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); width:max-content; max-width:calc(100vw - 32px); display:flex; gap:10px; align-items:center; padding:10px 14px; border-radius:12px; background:var(--card); color:var(--fg); border:1px solid var(--line); border-left:4px solid var(--accent); z-index:10; }
-  #toast.bad { border-left-color:var(--bad); }
-  #toast[hidden] { display:none; }
-  .hint { color:var(--muted); font-size:.85rem; margin:6px 0 0; }
-  .in { font:inherit; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
-  .tablewrap { overflow-x:auto; margin-top:8px; }
-  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  .big { font-family: var(--mono); font-size: clamp(40px, 14vw, 72px); font-variant-numeric: tabular-nums; font-weight:600; line-height:1.1; text-align:right; }
+  .big small { font-family: var(--sans); font-size: 20px; font-weight:400; margin-left:4px; }
+  .meta { display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:12px; flex-wrap:wrap; }
+  .chips span { display:inline-block; padding:2px 6px; margin:2px; border-radius:4px; border:1px solid var(--line); font-size:12px; }
+  pre { margin:0; max-height: 260px; overflow:auto; font-size:12px; line-height:1.4; white-space:pre-wrap; word-break:break-all; scrollbar-width:thin; }
+  label { font-size:12px; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  .warn { color:var(--bad); font-size:12px; }
+  #toast { position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); width:max-content; max-width:calc(100vw - 32px); display:flex; gap:12px; align-items:center; padding:6px 6px 6px 16px; border-radius:8px; background:var(--fg); color:var(--bg); box-shadow:var(--shadow-lg); z-index:10; }
+  #toast.bad { background:var(--bad); }
+  #toast button { background:transparent; color:inherit; border-color:var(--muted); font-weight:600; }
+  .hint { color:var(--muted); font-size:12px; margin:6px 0 0; }
+  .in { font:inherit; padding:8px; border-radius:4px; border:1px solid var(--line-in); background:var(--card); color:var(--fg); }
+  .tablewrap { overflow-x:auto; margin-top:8px; scrollbar-width:thin; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { color:var(--muted); font-weight:500; font-size:.8rem; }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
   .num { text-align:right; font-variant-numeric: tabular-nums; }
   td.name { white-space:normal; min-width:8em; }
   td.ok { color:var(--ok); font-weight:600; } td.bad { color:var(--bad); font-weight:600; }
-  td button { min-height:32px; padding:2px 10px; }
-  /* 폰: 시각 칸은 숨김(CSV 에는 들어감), 칸 사이를 좁힘 */
-  @media (max-width: 760px), ((pointer: coarse) and (max-height: 500px)) { .tm { display:none; } th, td { padding:6px 3px; } td button { padding:2px 8px; } td.name { min-width:6em; } main { padding:12px; } }
+  td button { min-height:32px; padding:2px 12px; }
+  h2 { font-size:14px; font-weight:600; margin:0 0 8px; }
+  /* 폰: 시각 칸은 숨김(CSV 에는 들어감), 칸 사이를 좁힘. 글자는 본문·단추 14, 입력칸 16 */
+  @media (max-width: 760px), ((pointer: coarse) and (max-height: 500px)) {
+    .tm { display:none; } th, td { padding:6px 4px; } td button { padding:2px 8px; } td.name { min-width:6em; } main { padding:12px; }
+    body, button, label, #status, .meta, table { font-size:14px; } .in, input, select, textarea { font-size:16px; }
+    label:has(>input[type=checkbox]) { min-height:44px; } .in { min-height:44px; } td button { min-height:44px; }
+  }
   tr.curRow td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-  .big2 { font-size:1.15rem; font-weight:600; margin:10px 0; }
-  button.wide { flex:1; min-height:64px; font-size:1.1rem; font-weight:600; }
+  .big2 { font-size:16px; font-weight:600; margin:12px 0; }
+  button.wide { flex:1; min-height:64px; font-size:16px; font-weight:600; }
 </style>
 </head>
 <body>
 <main>
-  <h1>블루투스 멀티미터 시험기 <span style="font-weight:400;color:var(--muted);font-size:.85rem">OWON OW18E · ZOYI ZT-300AB</span></h1>
+  <h1>블루투스 멀티미터 시험기 <span style="font-weight:400;color:var(--muted);font-size:12px">OWON OW18E · ZOYI ZT-300AB</span></h1>
   <p class="hint" style="margin:0"><a href="map.html">기판 도통 지도</a>: 기판 사진에서 핀을 눌러 가며 계기 값으로 기록</p>
 
   <div class="card">
@@ -70,10 +81,10 @@
   </div>
 
   <div class="card">
-    <strong style="font-size:.95rem">통전 점검 기록</strong>
+    <h2>통전 점검 기록</h2>
     <label style="margin-top:8px"><span style="white-space:nowrap">방식</span>
       <select id="chkMode" class="in" style="flex:1;min-width:0">
-        <option value="after">재고 나서 이름 말하기 (삑 울린 것만 기록)</option>
+        <option value="after">재고 나서 이름 말하기 (삐 울린 것만 기록)</option>
         <option value="list">목록 순서대로 (말 없이 넘어감)</option>
         <option value="first">이름 먼저 말하고 재기</option>
       </select>
@@ -98,7 +109,7 @@
       </form>
     </div>
     <div class="row" style="margin-top:8px">
-      <label>통전 판정 기준 <input id="thr" class="in" type="number" min="0" value="50" style="width:5.5em"> Ω 이하</label>
+      <label>계기 삐 기준 <input id="thr" class="in" type="number" min="0" value="50" style="width:5.5em"> Ω 이하</label>
       <label><input type="checkbox" id="chkSpeak" checked> 이름 소리로 읽어 주기</label>
     </div>
     <p class="hint" id="micState" aria-live="polite"></p>
@@ -115,20 +126,21 @@
   </div>
 
   <div class="card">
+    <h2>받은 값 기록 (CSV용)</h2>
     <div class="row">
       <button id="btnRec">기록 시작</button>
       <button id="btnCsv" disabled>CSV 저장</button>
       <button id="btnClear">기록 지우기</button>
-      <span id="recCount" style="color:var(--muted);font-size:.9rem">기록 0건</span>
+      <span id="recCount" style="color:var(--muted);font-size:12px">기록 0건</span>
     </div>
     <p class="hint">기록 중일 때 받은 값마다 한 줄씩 쌓임. CSV는 엑셀에서 열림.</p>
   </div>
 
   <div class="card">
-    <div class="row" style="justify-content:space-between"><strong style="font-size:.95rem">받은 원본 바이트 (최근 40개)</strong>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">받은 원본 바이트 (최근 40개)</h2>
       <label><input type="checkbox" id="chkPause"> 멈춤</label></div>
     <form id="scrForm" class="row" style="margin:8px 0" hidden>
-      <input id="scr" autocomplete="off" aria-label="지금 계기 화면에 보이는 값" placeholder="지금 계기 화면에 보이는 값 (예: 1.523 V DC)" style="flex:1;min-width:200px;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg)">
+      <input id="scr" autocomplete="off" aria-label="지금 계기 화면에 보이는 값" placeholder="지금 계기 화면에 보이는 값 (예: 1.523 V DC)" class="in" style="flex:1;min-width:200px">
       <button>화면 값 보내기</button>
     </form>
     <pre id="log"></pre>
@@ -622,7 +634,7 @@
     var m = mode(), tb = $('chkTable').tBodies[0], n = items.length, it = items[cur];
     $('listTools').hidden = m !== 'list';
     $('curLine').textContent = m === 'list' ? (it ? '지금 잴 것: ' + it.name + '  (' + (cur + 1) + '/' + n + ')' : n ? '목록을 다 쟀음' : '목록을 붙여 넣으면 시작')
-      : m === 'after' ? (pending ? '이름을 기다리는 중 (말하거나 직접 입력)' : '리드를 대서 삑 울리면 기록됨')
+      : m === 'after' ? (pending ? '이름을 기다리는 중 (말하거나 직접 입력)' : '리드를 대서 삐 울리면 기록됨')
       : (it ? '지금 재는 것: ' + it.name : '이름을 말하거나 입력하면 시작');
     if (tb.contains(document.activeElement)) return; // 이름 고치는 중이면 표는 건드리지 않음
     tb.innerHTML = '';
@@ -774,7 +786,7 @@
     micOn = on;
     $('btnMic').textContent = on ? '음성 듣기 멈춤' : '음성 듣기 시작';
     if (!on) { if (rec) rec.stop(); return; }
-    micMsg(mode() === 'after' ? '켜짐. 리드를 대서 삑 울린 뒤 떼면 이름을 들음' : mode() === 'list' ? '듣는 중. "다음" · "안 울림" · "이전" · "취소"' : '듣는 중. 점검할 곳 이름을 말하면 됨');
+    micMsg(mode() === 'after' ? '켜짐. 리드를 대서 삐 울린 뒤 떼면 이름을 들음' : mode() === 'list' ? '듣는 중. "다음" · "안 울림" · "이전" · "취소"' : '듣는 중. 점검할 곳 이름을 말하면 됨');
     listen(); // after 방식도 한 번 켜서 마이크 허용을 미리 받아 둠
   }
   if (!SR) { $('btnMic').disabled = true; micMsg('이 브라우저는 음성 인식을 지원 안 함. 이름을 직접 입력'); }
@@ -785,7 +797,14 @@
   $('btnDemo').onclick = startDemo;
   $('btnRec').onclick = function () { recording = !recording; this.textContent = recording ? '기록 멈춤' : '기록 시작'; };
   $('btnCsv').onclick = toCsv;
-  $('btnClear').onclick = function () { rows = []; $('recCount').textContent = '기록 0건'; $('btnCsv').disabled = true; };
+  // 메모리에 있는 값이라 되살릴 수 있다: 확인창 대신 바로 지우고 [되돌리기] (점검 표의 "전체 지우기"와 같은 방식)
+  $('btnClear').onclick = function () {
+    if (!rows.length) return;
+    var snap = rows;
+    var show = function () { $('recCount').textContent = '기록 ' + rows.length + '건'; $('btnCsv').disabled = !rows.length; };
+    rows = []; show();
+    toast('받은 값 기록 ' + snap.length + '건을 지웠음', '', '되돌리기', function () { rows = snap.concat(rows); show(); }, 8000);
+  };
 })();
 </script>
 </body>
