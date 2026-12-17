@@ -2,7 +2,7 @@
   "name": "블루투스 멀티미터 · 기판 도통 지도",
   "scene": "작업대에서 한 손에 계기 리드를 들고, 폰은 기판 옆에 세워 두고 흘끗 보며 핀을 차례로 잰다. 사진과 기록을 정리할 때는 PC에서 연다",
   "ref": [],
-  "code": ["map.html", "page-template.html", "dmm-parser.js"],
+  "code": ["map.html", "bench.html", "page-template.html", "dmm-parser.js"],
   "pages": [
     {"name": "계기시험", "url": "http://ui.local/index.html", "dist": ".",
      "states": [{"name": "예제값", "do": "document.getElementById('btnDemo').click()", "wait": 4000, "expect": "document.getElementById('btnDemo') !== null"}]},
@@ -14,10 +14,17 @@
         "expect": "document.getElementById('anc').textContent !== '없음'"},
        {"name": "차례로훑기", "do": "(async()=>{localStorage.setItem('ghTok','{{env:GH_TOKEN}}'); await start(); document.getElementById('keyBox').hidden=true; document.body.classList.remove('nokey'); anchor=sel.id+'.1'; window.feed('E2 F2 00 00 48 00'); render(); swStart(sel);})()", "wait": 2000,
         "expect": "!document.getElementById('sw').hidden"}
+     ]},
+    {"name": "작업대", "url": "http://localhost/bench.html", "dist": ".",
+     "states": [
+       {"name": "기록있음", "do": "meterState(true,'가짜 계기'); onBytes([0xE2,0xF2,0x00,0x00,0x48,0x00]); log=[{q:'U49 7번 핀이 GND 맞아?',a:'사진에서 U49 7번은 바닥 동박과 이어진 것으로 보입니다. 지금 값 0.3Ω 이면 GND 와 붙어 있습니다.'},{q:'이 값 봐 줘',a:'답 없음: 90초 안에 답이 안 옴',err:true}]; render(); toast('답 없음: 90초 안에 답이 안 옴',{err:true,ms:60000});", "wait": 1500,
+        "expect": "document.querySelectorAll('#log li').length === 2"},
+       {"name": "설정열림", "do": "document.querySelector('details.panel').open=true", "wait": 500,
+        "expect": "document.querySelector('details.panel').open"}
      ]}
   ],
   "skip": [
-    {"sel": "#log", "kinds": ["글꼴"], "why": "바이트 기록이라 줄 맞춤에 고정폭이 필요, 안의 '해독:' 같은 꼬리표만 한글"},
+    {"sel": "pre#log", "kinds": ["글꼴"], "why": "바이트 기록이라 줄 맞춤에 고정폭이 필요, 안의 '해독:' 같은 꼬리표만 한글"},
     {"sel": "#swPin", "kinds": ["글자 크기"], "why": "떨어진 데서 흘끗 보는 다음 핀 이름(U1.2). 쓰임새가 큰 숫자와 같음"}
   ]
 }

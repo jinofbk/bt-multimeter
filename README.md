@@ -27,22 +27,22 @@ OWON OW18E, ZOYI ZT-300AB 두 기종의 블루투스 측정값을 크롬 브라�
 | 해석 코드 | `node test-parser.js` 30개 OK, "전부 통과". `index.html` 은 틀+해석 코드로 다시 만든 것과 똑같음 | — |
 | OW18E·ZT-300AB 실기기 | 대기·DC 전압·음수·저항·`OL`·통전·`HOLD`·`AUTO` 일치 | AC 전압·전류·정전용량·주파수·온도 등 |
 | 통전 점검 (`index.html`) | 방식 셋, 원격 명령으로 가짜 값 넣어 판정 확인 | 폰(S23)·마이크·실기기로 써 보기 |
-| `map.html` (기판 도통 지도) | 헤드리스로 비공개 `jinofbk/board-data` 상대 시험. 차례로 훑기, 떼기 = OL 0.7초, 모드 바뀌면 1.5초 무시, GND 먼저 안내·넷 이름 붙이기·74LVC541 핀 기능. 화면 검사(`runs/ui-check/2026-12-17.md`) 어긋난 곳 317 → 9, 그 뒤 `#log` 글꼴·`#swPin` 글자 크기를 `.ui-check.json` 예외로, 계기 끊기면 기록 막기·바닥 막대 한 줄·기록 모드 단추 하나 | CV-TEXT0 넷 채우기. 화면 검사 뒤 바뀐 것을 실제 폰·계기로 써 보기 |
+| `map.html` (기판 도통 지도) | 헤드리스로 비공개 `jinofbk/board-data` 상대 시험. 차례로 훑기, 떼기 = OL 0.7초, 모드 바뀌면 1.5초 무시, GND 먼저 안내·넷 이름 붙이기·74LVC541 핀 기능. 화면 검사(`runs/ui-check/2026-12-17.md`) 317 → 9 → 예외 두 개 뒤 재측정 0(계기시험 페이지도 0). 작업 트리(커밋 전): 자동 조종 브라우저(`navigator.webdriver`)에서는 소리로 읽지 않음 | CV-TEXT0 넷 채우기. 화면 검사 뒤 바뀐 것을 실제 폰·계기로 써 보기 |
 | 자비스 1단계 (`map.html` 훑기 → `/ask`) | 커밋 `4965609`. `ask.jsonl` PC 안 두 건(7.7초·6.3초) 모두 답 받음 | 실제 폰에서 Tailscale 주소로 부르기 |
-| 자비스 작업대 (`bench.html`) | `bench.html` 새 파일, `serve.py` `/ask` 가 `session`·`images` 받음(사진은 `asks/`, .gitignore). `ask.jsonl` 19:24–19:25 세션 요청 3건(사진 2장) 모두 답: PC 시험 스크립트 2건 + 헤드리스 `bench.html` HOLD 1건. 같은 세션 둘째 질문은 캐시 읽기 937 토큰. 지금 뜬 `serve.py`(19:25:24 시작)는 마지막 고친 코드. `bench.html` 마지막 수정(여백·글꼴)은 스크린샷만 | 실제 계기·마이크·폰으로 써 보기. 화면 검사 |
+| 자비스 작업대 (`bench.html`) | 커밋 `edb07dc`. `serve.py` `/ask` 가 `session`·`images` 받음(사진은 `asks/`, .gitignore). `ask.jsonl` 세션 요청 3건(사진 2장) 모두 답, 둘째 질문 캐시 읽기 937 토큰. 작업 트리(커밋 전): 화면 검사 첫 측정 12 → 고친 뒤 0(`runs/ui-check/2026-12-17.md`), 눕힌 폰도 폰 크기, `crypto.randomUUID` 없을 때 대체 id | 실제 계기·마이크·폰으로 써 보기 |
 
-해석 코드 줄은 이번에 다시 실행해 확인. 폰으로 CV-TEXT0 41건 측정(GND 아직 못 찾음, 커밋 `387a552`).
+해석 코드 줄은 이번에 다시 실행해 확인(30개 OK, `index.html` 다시 만든 것과 같음). 폰으로 CV-TEXT0 41건 측정(GND 아직 못 찾음, 커밋 `387a552`).
 PC: `tailscale serve` 가 `https://jini-x870e.tail609ba1.ts.net` → `127.0.0.1:8740`. `serve.py` 는 작업 `\Harness\bt-multimeter`(Running, `tools/localserve/install_task.ps1`, 코드 고치면 `-Restart`).
-미확인: 예외 두 개 넣은 뒤 `map.html` 어긋난 곳이 0인지(다시 잰 기록 없음, `runs/ui-check` 는 317 → 9).
 
 ### 다음
 1. 폰 Tailscale 켜고 `https://jinofbk.com/bt-multimeter/bench.html` 에서 계기·마이크·사진으로 물어보기(크롬이 로컬 네트워크 접근을 물을 수 있음, 폰 Surfshark 켜져 있으면 안 붙음). `map.html` 훑기 끝 답도 같은 주소로.
 2. `map.html` 로 CV-TEXT0 에서 GND 넷부터 찾아 이름 붙이기(고정 구멍 후보) → U49(74LVC541) GND 핀 제안 따라 재기. 바뀐 폰 화면(단추 하나 모드, 끊김 막기)도 같이 써 봄.
-3. `bench.html` 화면 검사(`.ui-check.json` 에 아직 없음).
 
 ### 하면 안 되는 것
 - `ask.jsonl`·`asks/`(보드 사진)를 저장소에 올리지 않음(회사 기판 핀 이름·사진). `bench.html` 대화 기억은 `serve.py` 메모리에만 있어 서버를 다시 띄우면 빔(`ponytail:` 주석). API 키를 페이지에 두지 않음: 키는 `serve.py` 가 환경 변수·`~/.secrets/tokens.env` 에서 읽음.
 - `serve.py` 의 `https://jinofbk.com` Origin 허용을 `/ask` 밖(`/cmd`·`/log`)으로 넓히지 않음.
+- `.ui-check.json` 예외 `pre#log` 를 `#log` 로 되돌리지 않음: `bench.html` 의 질문·답 목록 `ol#log` 까지 검사에서 빠짐. `bench.html` 에서 `crypto.randomUUID()` 를 바로 부르지 않음: 보안 컨텍스트 밖(`http://PC-IP:8740`)에서 스크립트 전체가 멈춤.
+- `bench.html` `say()` 에는 자동 조종 브라우저 소리 막기가 없음(`map.html` 만 `navigator.webdriver`). 헤드리스 검사는 측정 도구 쪽 `--mute-audio` 로 막음.
 - `map.html` 떼기 판정을 OL 한 번으로 되돌리지 않음(`RELEASE_MS`=700): MΩ 은 대고 있어도 숫자↔OL 을 깜빡여 핀을 건너뜀. 모드 바뀐 뒤 1.5초 무시(`QUIET_MS`)도 빼지 않음.
 - 계기가 끊겼을 때 수동 "삐"로 바꿔 계속 적게 되돌리지 않음: 끊긴 뒤 누른 핀이 전부 삐로 적힘.
 - `index.html` 을 직접 고치지 않음: `dmm-parser.js`·`page-template.html` 을 고치고 아래 "해석 코드 검사"의 명령으로 다시 만듦.

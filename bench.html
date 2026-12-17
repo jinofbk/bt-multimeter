@@ -32,8 +32,9 @@ button:focus-visible,.btn:focus-within,input:focus-visible,textarea:focus-visibl
 .btn input{position:absolute;width:1px;height:1px;opacity:0}
 textarea{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line-in);border-radius:4px;padding:6px 8px;
   flex:1;min-width:0;field-sizing:content;min-height:2.2em;max-height:50vh;resize:none}
-#hear{color:var(--muted);font-size:12px;min-height:1.55em;margin:6px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#log{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+#hear{color:var(--muted);font-size:12px;margin:6px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hear:empty{display:none}
+#log{display:grid;gap:12px;margin:0;padding:0;list-style:none}
 #log li{display:grid;gap:2px}
 #log .q{color:var(--muted);font-size:12px}
 #log .a{font-size:14px}
@@ -46,10 +47,12 @@ details input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid
   border-radius:6px;padding:8px 12px;display:flex;gap:12px;align-items:center;font-size:13px;max-width:calc(100vw - 32px)}
 #toast.err{background:var(--no)}
 #toast button{background:transparent;color:inherit;border-color:currentColor}
-@media (max-width:600px){
+@media (max-width:600px), ((pointer:coarse) and (max-height:500px)){   /* 눕힌 폰도 폰 (map.html 과 같은 조건) */
   body{font-size:14px}
   button,.btn{font-size:14px;min-height:44px}
   textarea,details input{font-size:16px}
+  details input{min-height:44px;box-sizing:border-box}
+  details summary{line-height:44px}
 }
 </style></head>
 <body>
@@ -106,7 +109,8 @@ function say(t){
 }
 
 // ---- 세션: 보드 하나 = 대화 하나. 서버가 앞 대화(사진 포함)를 기억하고, 페이지는 보여 줄 기록만 둔다
-let sid=store.get("benchSid")||crypto.randomUUID(), log=JSON.parse(store.get("benchLog","[]")), sent=Number(store.get("benchSent","0"));
+const newId=()=>crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");   // randomUUID 는 https·localhost 에만 있음
+let sid=store.get("benchSid")||newId(), log=JSON.parse(store.get("benchLog","[]")), sent=Number(store.get("benchSent","0"));
 let pending=[];   // 아직 안 보낸 사진(base64 JPEG). 다음 질문에 같이 가고, 답을 받으면 비움
 const saveSession=()=>{store.set("benchSid",sid); store.set("benchLog",JSON.stringify(log)); store.set("benchSent",String(sent));};
 saveSession();
@@ -120,7 +124,7 @@ function render(){
 }
 $("btnNew").onclick=()=>{   // 되살릴 수 있으니(서버에 대화가 남아 있음) 묻지 않고 바로 비우고 [되돌리기]
   const old={sid,log,sent,pending};
-  sid=crypto.randomUUID(); log=[]; sent=0; pending=[]; saveSession(); render();
+  sid=newId(); log=[]; sent=0; pending=[]; saveSession(); render();
   toast("새 보드로 시작",{btn:"되돌리기",ms:8000,onBtn:()=>{({sid,log,sent,pending}=old); saveSession(); render();}});
 };
 
