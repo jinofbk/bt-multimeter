@@ -7,13 +7,16 @@
   예) curl -X POST localhost:8740/cmd --data-binary "{\"cmd\":\"info\"}"
   명령 종류는 README "원격 명령" 절.
 자비스:          POST /ask     측정 이벤트(JSON)를 Claude 에 보내 소리로 읽을 답 {"text"} 를 돌려줌. 오간 것은 ask.jsonl
+  "session" 이 있으면 그 세션의 앞 대화를 이어 붙이고, "images"(base64 JPEG 목록)는 asks/ 에 두고 같이 보냄 (bench.html)
   폰(https://jinofbk.com)은 Tailscale 로 이 PC 에 붙는다: tailscale serve --bg 8740. 이 길만 anthropic 패키지가 필요함
 """
+import base64
 import functools
 import http.server
 import json
 import os
 import queue
+import threading
 import time
 from pathlib import Path
 
@@ -23,14 +26,21 @@ ASK_LOG = HERE / "ask.jsonl"  # 회사 기판 핀 이름이 들어가니 저장�
 PORT = 8740  # 8765 는 encar MCP 몫(C:/Programming/PORTS.md)
 ALLOWED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 ASK_ORIGINS = ALLOWED_ORIGINS | {"https://jinofbk.com"}  # 폰 페이지는 /ask 만. /cmd·/log 는 PC 안에서만
+ASK_IMG = HERE / "asks"  # bench.html 이 보낸 보드 사진. ask.jsonl 에는 경로만 (.gitignore)
 MODEL = "claude-opus-5-5"
 SYSTEM = (
-    "너는 작업대에서 멀티미터로 기판 도통을 재는 사람 옆의 조수다. 받은 JSON 은 방금 끝난 측정 이벤트다. "
+    "너는 작업대에서 멀티미터로 기판을 재는 사람 옆의 조수다. 받은 JSON 은 방금 끝난 측정 이벤트이거나, "
+    "사람이 한 말(question)과 그때의 계기 값(meter: 지금 값, recent: 최근 몇 초 값)이다. 사진이 오면 지금 재는 보드다. "
+    "계기 HOLD 는 사람이 잰 값을 붙잡아 묻는 신호이니 풀라고 하지 않는다. "
     "사람은 두 손에 리드를 들고 있어 화면을 못 보고 귀로만 듣는다. "
-    "한국어로 두세 문장, 소리 내어 읽기 좋게 답한다: 결과가 무엇을 뜻하는지(핀 기능을 근거로), 그리고 다음에 잴 것 하나. "
-    "핀 기능이나 넷 이름에 없는 것은 추측이라고 말한다. 목록·기호·마크다운은 쓰지 않는다."
+    "한국어로 두세 문장, 소리 내어 읽기 좋게 답한다: 값이 무엇을 뜻하는지, 그리고 다음에 잴 곳 하나(사진에서 찾을 수 있게 위치로). "
+    "핀 기능·넷 이름·사진에서 확인되지 않는 것은 추측이라고 말한다. 목록·기호·마크다운은 쓰지 않는다."
 )
 pages = []  # 열려 있는 페이지마다 명령 대기줄 하나
+# bench.html 세션마다 오간 대화. session 없는 요청(map.html)은 한 번짜리
+# ponytail: 메모리에만 둠. serve.py 를 다시 띄우면 대화가 비고(ask.jsonl 에는 남음), 이어 가려면 페이지에서 "새 보드" 후 사진부터
+sessions = {}
+ask_lock = threading.Lock()  # 한 사람이 쓰는 중계라 한 번에 하나만
 
 
 def api_key():
@@ -44,16 +54,34 @@ def api_key():
     raise RuntimeError("API 키 없음 (~/.secrets/tokens.env 의 ANTHROPIC_API_KEY)")
 
 
-def ask(event):
+def save_images(imgs):
+    """사진(base64 JPEG)을 asks/ 에 두고 파일 이름만 돌려줌 (장부가 MB 단위로 불지 않게)."""
+    ASK_IMG.mkdir(exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    names = []
+    for i, b in enumerate(imgs):
+        (ASK_IMG / f"{stamp}-{i}.jpg").write_bytes(base64.b64decode(b, validate=True))
+        names.append(f"{stamp}-{i}.jpg")
+    return names
+
+
+def ask(ev, imgs, sid):
     import anthropic  # /ask 를 쓸 때만 필요. 나머지 길은 기본 기능만
+    content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imgs]
+    content.append({"type": "text", "text": json.dumps(ev, ensure_ascii=False)})
+    msgs = sessions.get(sid, []) + [{"role": "user", "content": content}]
     r = anthropic.Anthropic(api_key=api_key()).beta.messages.create(
-        model=MODEL, max_tokens=4000, system=SYSTEM,
-        output_config={"effort": "low"},  # 귀로 듣는 짧은 답이라 빠른 쪽
+        model=MODEL, max_tokens=4000, system=SYSTEM, messages=msgs,
+        cache_control={"type": "ephemeral"},  # 세션은 사진·앞 대화가 매번 같이 가니 캐시로 읽음
+        # 귀로 듣는 짧은 답. 지도 훑기는 빠른 쪽, 사진 보며 이어 묻는 세션은 한 단계 더 생각
+        output_config={"effort": "medium" if sid else "low"},
         betas=["server-side-fallback-2026-07-01"], extra_body={"fallbacks": "default"},  # 안전 분류기가 거절하면 다른 모델이 이어 받음
-        messages=[{"role": "user", "content": event}])
+    )
     text = "".join(b.text for b in r.content if b.type == "text").strip()
     if r.stop_reason == "refusal" or not text:
         raise RuntimeError(f"답이 비었음 ({r.stop_reason})")
+    if sid:  # 실패한 질문은 대화에 안 넣음(다시 물을 수 있게). 답은 받은 그대로 넣어야 다음 차례에 생각 블록이 이어짐
+        sessions[sid] = msgs + [{"role": "assistant", "content": r.content}]
     return text, r
 
 
@@ -86,7 +114,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if origin and origin not in (ASK_ORIGINS if self.path == "/ask" else ALLOWED_ORIGINS):
             return self.send_error(403)
         n = int(self.headers.get("Content-Length") or 0)
-        if self.path not in ("/log", "/cmd", "/ask") or not 0 < n <= (16384 if self.path == "/ask" else 4096):
+        if self.path not in ("/log", "/cmd", "/ask") or not 0 < n <= (8 << 20 if self.path == "/ask" else 4096):  # /ask 는 사진이 실려 옴
             return self.send_error(400)
         if self.path == "/ask":
             return self.answer(origin, self.rfile.read(n).decode("utf-8", "replace"))
@@ -110,7 +138,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         t0 = time.time()
         rec = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": MODEL, "request": body}
         try:
-            text, r = ask(body)
+            ev = json.loads(body)
+            if not isinstance(ev, dict):
+                raise ValueError("본문이 JSON 객체가 아님")
+            sid, imgs = ev.pop("session", None), ev.pop("images", [])
+            rec |= {"session": sid, "request": ev, "images": save_images(imgs)}
+            with ask_lock:
+                text, r = ask(ev, imgs, sid)
             rec |= {"text": text, "response": r.to_dict()}
             code, out = 200, {"text": text}
         except Exception as e:

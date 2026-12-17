@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>자비스 작업대</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* 지도 없는 보드를 재며 묻기: 보드 사진 + 말(또는 계기 HOLD) + 계기 값 → serve.py /ask (세션마다 앞 대화를 기억) → 답을 소리로 */
+:root{
+  --bg:#f3f1ec; --panel:#fbfaf7; --fg:#22261f; --muted:#63675c; --line:#d6d3c9; --line-in:#85897e;
+  --ok:#2e7d4f; --no:#b23b3b; --accent:#b4672c;
+  --sans:"IBM Plex Sans KR",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#171a17; --panel:#1f231f; --fg:#e6e8e1; --muted:#9aa093; --line:#343a33; --line-in:#7d8378;
+  --ok:#6cc48f; --no:#f08080; --accent:#e0955a; color-scheme:dark}}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:13px;line-height:1.55;margin:0;
+  padding:20px max(16px,env(safe-area-inset-left,0px)) 40px}
+main{max-width:720px;margin:0 auto;display:grid;gap:16px}
+h1{font-size:20px;margin:0}
+.sub{color:var(--muted);font-size:12px;margin:2px 0 0}
+button,.btn{font:inherit;font-size:12px;color:var(--fg);background:var(--panel);border:1px solid var(--line-in);border-radius:4px;padding:4px 12px;cursor:pointer;display:inline-flex;align-items:center}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,.btn:focus-within,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--fg);outline-offset:1px}
+.row{display:flex;gap:8px;align-items:center}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px}
+#val{font-family:var(--mono);font-size:48px;font-weight:600;line-height:1.1;margin:12px 0 0}
+#val.hold{color:var(--accent)}
+#mode{color:var(--muted);font-size:12px;min-height:1.55em;margin:0}
+#photos{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#photos img{width:64px;height:64px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+textarea{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line-in);border-radius:4px;padding:6px 8px;
+  flex:1;min-width:0;field-sizing:content;min-height:2.2em;max-height:50vh;resize:none}
+#hear{color:var(--muted);font-size:12px;min-height:1.55em;margin:6px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#log{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+#log li{display:grid;gap:2px}
+#log .q{color:var(--muted);font-size:12px}
+#log .a{font-size:14px}
+#log .err{color:var(--no)}
+#log:empty::before{content:"아직 물은 것 없음";color:var(--muted)}
+details summary{cursor:pointer;color:var(--muted);font-size:12px}
+details label{display:flex;gap:8px;align-items:center;margin-top:8px}
+details input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line-in);border-radius:4px;padding:4px 8px;flex:1;min-width:0}
+#toast{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);
+  border-radius:6px;padding:8px 12px;display:flex;gap:12px;align-items:center;font-size:13px;max-width:calc(100vw - 32px)}
+#toast.err{background:var(--no)}
+#toast button{background:transparent;color:inherit;border-color:currentColor}
+@media (max-width:600px){
+  body{font-size:14px}
+  button,.btn{font-size:14px;min-height:44px}
+  textarea,details input{font-size:16px}
+}
+</style></head>
+<body>
+<main>
+<header>
+  <h1>자비스 작업대</h1>
+  <p class="sub">지도 없는 보드를 재며 묻기. 보드 사진을 먼저 찍고, "자비스, …" 하고 묻거나 계기 HOLD 를 누르면 지금 값으로 묻습니다.</p>
+</header>
+
+<section class="panel">
+  <div class="row"><button id="btnMeter">계기 연결</button><button id="btnMic">마이크 켜기</button><button id="btnNew">새 보드</button></div>
+  <p id="val" aria-live="off">--</p>
+  <p id="mode"></p>
+</section>
+
+<section class="panel">
+  <div id="photos"><label class="btn">보드 사진 찍기<input id="photo" type="file" accept="image/*" capture="environment"></label><span id="photoMsg" class="sub"></span></div>
+</section>
+
+<section class="panel">
+  <div class="row"><textarea id="q" rows="1" placeholder="직접 쓰기 (말로 물으면 비워 둬도 됨)" aria-label="질문"></textarea><button id="btnAsk">묻기</button></div>
+  <p id="hear"></p>
+</section>
+
+<section class="panel"><ol id="log" aria-live="polite"></ol></section>
+
+<details class="panel"><summary>설정</summary>
+  <label>자비스 주소 <input id="askUrl" type="url" placeholder="https://PC이름.ts.net" autocomplete="off"></label>
+  <p class="sub">PC 에서 serve.py 로 열었으면 비워 둬도 됩니다. 폰은 Tailscale 을 켜고 PC 주소를 넣습니다.</p>
+</details>
+</main>
+<div id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastBtn" hidden></button></div>
+
+<script src="dmm-parser.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const store={get:(k,d="")=>{try{return localStorage.getItem(k)??d;}catch(e){return d;}}, set:(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}}};
+
+// ---- 알림
+let toastTimer=null;
+function toast(msg,{err=false,btn="",onBtn=null,ms=4000}={}){
+  $("toastMsg").textContent=msg; $("toast").className=err?"err":""; $("toast").hidden=false;
+  $("toastBtn").hidden=!btn; $("toastBtn").textContent=btn; $("toastBtn").onclick=()=>{$("toast").hidden=true; onBtn&&onBtn();};
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>{$("toast").hidden=true;},ms);
+}
+
+// ---- 말하기: 말하는 동안 들은 것은 자기 목소리라 버린다
+let speaking=false;
+function say(t){
+  if(!window.speechSynthesis) return;
+  const u=new SpeechSynthesisUtterance(t); u.lang="ko-KR"; u.rate=1.15;
+  speaking=true; u.onend=u.onerror=()=>setTimeout(()=>{speaking=false;},400);
+  speechSynthesis.speak(u);
+}
+
+// ---- 세션: 보드 하나 = 대화 하나. 서버가 앞 대화(사진 포함)를 기억하고, 페이지는 보여 줄 기록만 둔다
+let sid=store.get("benchSid")||crypto.randomUUID(), log=JSON.parse(store.get("benchLog","[]")), sent=Number(store.get("benchSent","0"));
+let pending=[];   // 아직 안 보낸 사진(base64 JPEG). 다음 질문에 같이 가고, 답을 받으면 비움
+const saveSession=()=>{store.set("benchSid",sid); store.set("benchLog",JSON.stringify(log)); store.set("benchSent",String(sent));};
+saveSession();
+function render(){
+  $("log").replaceChildren(...log.map(x=>{const li=document.createElement("li");
+    li.innerHTML=`<span class="q"></span><span class="a"></span>`; li.firstChild.textContent=x.q; li.lastChild.textContent=x.a; if(x.err) li.lastChild.classList.add("err"); return li;}));
+  $("photos").querySelectorAll("img").forEach(i=>i.remove());
+  for(const b of pending){const img=new Image(); img.src="data:image/jpeg;base64,"+b; img.alt="보낼 사진"; $("photos").insertBefore(img,$("photoMsg"));}
+  $("photoMsg").textContent=pending.length?`사진 ${pending.length}장, 다음 질문에 같이 감`:sent?`이 보드 사진 ${sent}장 보냄`:"사진 없이 물으면 자비스는 보드를 못 봅니다";
+  $("log").lastElementChild?.scrollIntoView({block:"nearest"});
+}
+$("btnNew").onclick=()=>{   // 되살릴 수 있으니(서버에 대화가 남아 있음) 묻지 않고 바로 비우고 [되돌리기]
+  const old={sid,log,sent,pending};
+  sid=crypto.randomUUID(); log=[]; sent=0; pending=[]; saveSession(); render();
+  toast("새 보드로 시작",{btn:"되돌리기",ms:8000,onBtn:()=>{({sid,log,sent,pending}=old); saveSession(); render();}});
+};
+
+// ---- 사진: 긴 변 2576px(모델이 읽는 최대) JPEG 로 줄여 다음 질문에 붙인다
+$("photo").onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  try{
+    const bmp=await createImageBitmap(f), s=Math.min(1,2576/Math.max(bmp.width,bmp.height)), c=document.createElement("canvas");
+    c.width=Math.round(bmp.width*s); c.height=Math.round(bmp.height*s); c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    pending.push(c.toDataURL("image/jpeg",0.85).split(",")[1]);
+  }catch(err){toast("사진을 읽지 못했습니다",{err:true});}
+  render();
+};
+
+// ---- 묻기
+const askUrl=()=>(store.get("askUrl")||(location.protocol==="http:"?location.origin:"")).replace(/\/+$/,"");
+let asking=false;
+async function ask(question){
+  const url=askUrl();
+  if(!url){toast("설정에 자비스 주소를 넣으세요",{err:true}); say("자비스 주소가 없습니다"); return;}
+  if(asking) return;
+  asking=true; $("btnAsk").disabled=true;
+  const entry={q:question,a:"자비스에게 묻는 중…"}; log.push(entry); render();
+  const ev={session:sid,question,meter:last?{mode:last.mode,value:`${last.display} ${last.unit}`.trim(),flags:last.flags}:null,
+    recent:recent(),images:pending};
+  try{
+    const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),90000);
+    const r=await fetch(url+"/ask",{method:"POST",body:JSON.stringify(ev),signal:ctl.signal});   // text/plain 이라 사전 확인 없이 감
+    clearTimeout(t);
+    const j=await r.json().catch(()=>({error:`응답 ${r.status}`}));
+    if(!r.ok) throw new Error(j.error||`응답 ${r.status}`);
+    entry.a=j.text; sent+=ev.images.length; pending=pending.slice(ev.images.length);   // 묻는 사이 찍은 사진은 남김
+    say(j.text);
+  }catch(e){   // 사진은 남겨 둬서 다시 물으면 같이 감
+    entry.a=`답 없음: ${e.name==="AbortError"?"90초 안에 답이 안 옴":e.message}`; entry.err=true; say("자비스 답 없음"); toast(entry.a,{err:true});
+  }finally{asking=false; $("btnAsk").disabled=false; saveSession(); render();}
+}
+$("btnAsk").onclick=()=>{const q=$("q").value.trim()||"지금 이 값 봐 줘"; $("q").value=""; ask(q);};
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault(); $("btnAsk").click();}});
+
+// ---- 계기. ponytail: 연결 코드는 map.html connectMeter() 를 더 줄여 옮긴 것. 한쪽을 고치면 다른 쪽도
+const SERVICE=0xfff0;
+let dev=null, meterOn=false, last=null, hist=[];   // hist: 최근 값 바뀐 것만 [{t,v}]
+const limit=(ms,p)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(`계기가 ${ms/1000}초 동안 답이 없음`)),ms))]);
+const recent=()=>{const now=Date.now(); return hist.filter(x=>now-x.t<=8000).map(x=>({s:+((x.t-now)/1000).toFixed(1),v:x.v}));};
+function onBytes(bytes){
+  const r=DMM.decodeAuto(bytes);
+  if(r.meter==="알 수 없음"||r.error) return;
+  const v=`${r.display} ${r.unit}`.trim(), hold=r.flags.includes("HOLD"), wasHold=last?.flags.includes("HOLD");
+  last=r; $("val").textContent=v; $("val").classList.toggle("hold",hold); $("mode").textContent=[r.mode,...r.flags].join(" · ");
+  if(hist.at(-1)?.v!==v){hist.push({t:Date.now(),v}); if(hist.length>40) hist.shift();}
+  if(hold&&wasHold===false) ask(takeHeard()||"이 값 봐 줘");   // HOLD 를 누른 순간 = 이 값으로 묻기(직전에 한 말이 있으면 그게 질문)
+}
+function meterState(on,msg){
+  const was=meterOn; meterOn=on; $("btnMeter").textContent=on?"계기 끊기":"계기 연결"; $("btnMeter").disabled=false;
+  if(!on){last=null; $("val").textContent="--"; $("mode").textContent="";}
+  if(was&&!on) say("계기 연결 끊김");
+  if(msg) toast(msg,{err:!on&&/실패|끊김/.test(msg)});
+}
+async function connectMeter(){
+  if(meterOn){try{dev.gatt.disconnect();}catch(e){} return;}
+  if(!navigator.bluetooth){toast("블루투스 안 되는 브라우저 · 안드로이드·PC 크롬에서",{err:true}); return;}
+  $("btnMeter").disabled=true; $("btnMeter").textContent="연결 중…";
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"BDM"},{namePrefix:"Bluetooth DMM"},{namePrefix:"ZY"},{services:[SERVICE]}],optionalServices:[SERVICE]});
+    let trying=true;
+    dev.ongattserverdisconnected=()=>{if(!trying) meterState(false,"계기 연결 끊김");};
+    let list;
+    for(let i=1;;i++){
+      try{list=await limit(8000,(async()=>(await (await dev.gatt.connect()).getPrimaryService(SERVICE)).getCharacteristics())()); break;}
+      catch(e){try{dev.gatt.disconnect();}catch(_){} if(i>=4) throw e; $("btnMeter").textContent=`다시 시도 중 (${i}/3)`; await new Promise(ok=>setTimeout(ok,1000));}
+    }
+    let n=0;
+    for(const c of list) if(c.properties.notify||c.properties.indicate){
+      c.addEventListener("characteristicvaluechanged",e=>{const v=e.target.value; onBytes(Array.from(new Uint8Array(v.buffer,v.byteOffset,v.byteLength)));});
+      await limit(8000,c.startNotifications()); n++;
+    }
+    if(!n) throw new Error("알림 특성을 못 찾음");
+    trying=false; meterState(true,`계기 연결됨 ${dev.name||""}`);
+    navigator.wakeLock?.request("screen").catch(()=>{});
+  }catch(e){
+    try{if(dev){dev.ongattserverdisconnected=null; dev.gatt.disconnect();}}catch(_){}
+    const m=String(e&&e.message||e);
+    meterState(false,/cancel/i.test(m)?"계기 고르기 취소":"계기 연결 실패: "+m);
+  }
+}
+$("btnMeter").onclick=connectMeter;
+document.addEventListener("visibilitychange",()=>{if(meterOn&&document.visibilityState==="visible") navigator.wakeLock?.request("screen").catch(()=>{});});
+
+// ---- 듣기: 크롬 내장 음성 인식(인터넷 필요). "자비스 …" 로 시작하면 그 뒤가 질문, "자비스" 만 부르면 다음 한 마디가 질문.
+//      부르지 않은 말도 10초 동안 쥐고 있다가 HOLD 를 누르면 그 말이 질문이 된다
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition, WAKE=/(자비스|재비스|자 비스)[야아,.\s]*/;
+let rec=null, micOn=false, listening=false, armedUntil=0, heardLast=null;
+const takeHeard=()=>{const h=heardLast; heardLast=null; return h&&Date.now()-h.t<10000?h.text:"";};
+function heard(txt){
+  if(speaking||!txt) return;
+  const m=txt.match(WAKE);
+  if(m){const rest=txt.slice(m.index+m[0].length).trim(); if(rest.length>1) ask(rest); else {armedUntil=Date.now()+8000; say("네");} return;}
+  if(Date.now()<armedUntil){armedUntil=0; ask(txt); return;}
+  heardLast={text:txt,t:Date.now()};
+}
+function listen(){
+  if(!SR||!micOn||listening) return;
+  rec=new SR(); rec.lang="ko-KR"; rec.continuous=true; rec.interimResults=true;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript.trim();
+    if(e.results[i].isFinal){$("hear").textContent="들은 말: "+t; heard(t);} else if(!speaking) $("hear").textContent="듣는 중: "+t;}};
+  rec.onerror=e=>{
+    if(e.error==="no-speech"||e.error==="aborted") return;   // 조용하면 나는 것
+    setMic(false);
+    $("hear").textContent=e.error==="not-allowed"||e.error==="service-not-allowed"?"마이크 권한이 막혀 있음. 주소창 왼쪽 자물쇠에서 허용"
+      :e.error==="network"?"음성 인식은 인터넷이 필요함":"음성 인식 오류: "+e.error;
+  };
+  rec.onend=()=>{listening=false; if(micOn) listen();};   // 크롬은 조용하면 스스로 멈춤 → 다시 켬
+  try{rec.start(); listening=true;}catch(_){}
+}
+function setMic(on){
+  micOn=on; $("btnMic").textContent=on?"마이크 끄기":"마이크 켜기";
+  if(on){$("hear").textContent='듣는 중. "자비스, …" 하고 물으세요'; listen();} else {rec?.stop(); if(!$("hear").textContent.startsWith("마이크")) $("hear").textContent="";}
+}
+if(!SR){$("btnMic").disabled=true; $("hear").textContent="이 브라우저는 음성 인식이 안 됨. 직접 쓰거나 HOLD 로 묻기";}
+$("btnMic").onclick=()=>setMic(!micOn);
+
+$("askUrl").value=store.get("askUrl");   // map.html 과 같은 저장 칸(같은 주소에서 열면 한 번만 넣으면 됨)
+$("askUrl").addEventListener("input",()=>store.set("askUrl",$("askUrl").value.trim()));
+// 계기 없이 시험: 주소 끝에 ?feed 를 붙이면 window.feed("22 F1 04 00 16 00") 로 받은 값처럼 넣을 수 있다
+if(/[?&]feed\b/.test(location.search)) window.feed=hex=>{if(!meterOn) meterState(true,"가짜 계기"); onBytes(hex.trim().split(/\s+/).map(h=>parseInt(h,16)));};
+render();
+</script>
+</body></html>

@@ -9,11 +9,14 @@ OWON OW18E, ZOYI ZT-300AB 두 기종의 블루투스 측정값을 크롬 브라�
 |---|---|
 | `index.html` | 계기 시험 페이지. 해석 코드가 안에 다 들어 있어서 이 파일 하나만 있으면 됨 |
 | `map.html` | 기판 도통 지도. 기판 사진에서 핀을 눌러 가며 계기 값으로 삐/안 울림 기록. `dmm-parser.js` 를 불러 씀. 데이터는 비공개 `jinofbk/board-data` 에서 토큰으로 읽고 씀 |
+| `bench.html` | 자비스 작업대. 지도 없는 보드를 재며 묻기: 보드 사진 + 말(또는 계기 HOLD) + 계기 값을 `serve.py /ask` 로 보내 답을 소리로. 보드 하나 = 대화 하나라 앞에 물은 것을 기억함 |
 | `dmm-parser.js` | 두 기종 데이터 해석 코드 원본 (index.html 안에 같은 내용이 들어감) |
 | `test-parser.js` | 해석 코드 검사용. 알려진 예제 15개 + 실기기에서 받은 값 15개, 모두 30개를 넣어 결과가 맞는지 확인 |
 | `STATUS.md` | 기능 체크 목록·최종 목표·이어서 작업할 때 알아둘 것 (지금 상태와 다음 할 일은 아래 "상태" 절에만 씀) |
 | `update.md` | 변경 이력 |
-| `serve.py` | PC에서 페이지를 여는 서버. 받은 값을 `frames.jsonl` 에 쌓고, 페이지로 명령을 보냄 |
+| `serve.py` | PC에서 페이지를 여는 서버. 받은 값을 `frames.jsonl` 에 쌓고, 페이지로 명령을 보냄. `/ask` 로 받은 측정 결과를 Claude 에 물어 답을 돌려줌(자비스) |
+| `ask.jsonl` | `/ask` 로 오간 요청·응답 전부. 회사 기판 핀 이름이 들어가 저장소에 올리지 않음(.gitignore) |
+| `asks/` | `bench.html` 이 보낸 보드 사진. `ask.jsonl` 에는 파일 이름만 적힘. 저장소에 올리지 않음(.gitignore) |
 | `page-template.html` | index.html을 만드는 틀. 해석 코드를 고친 뒤 index.html을 다시 만들 때만 씀 |
 
 ## 상태
@@ -24,21 +27,21 @@ OWON OW18E, ZOYI ZT-300AB 두 기종의 블루투스 측정값을 크롬 브라�
 | 해석 코드 | `node test-parser.js` 30개 OK, "전부 통과". `index.html` 은 틀+해석 코드로 다시 만든 것과 똑같음 | — |
 | OW18E·ZT-300AB 실기기 | 대기·DC 전압·음수·저항·`OL`·통전·`HOLD`·`AUTO` 일치 | AC 전압·전류·정전용량·주파수·온도 등 |
 | 통전 점검 (`index.html`) | 방식 셋, 원격 명령으로 가짜 값 넣어 판정 확인 | 폰(S23)·마이크·실기기로 써 보기 |
-| `map.html` (기판 도통 지도) | 헤드리스로 비공개 `jinofbk/board-data` 상대 시험. 차례로 훑기, 떼기 = OL 0.7초, 모드 바뀌면 1.5초 무시, GND 먼저 안내·넷 이름 붙이기·74LVC541 핀 기능. 화면 검사(`runs/ui-check/2026-12-17.md`) 어긋난 곳 317 → 0(`#log` 글꼴·`#swPin` 글자 크기는 `.ui-check.json` 예외), 계기 끊기면 기록 막기·바닥 막대 한 줄·기록 모드 단추 하나 | CV-TEXT0 넷 채우기. 화면 검사 뒤 바뀐 것을 실제 폰·계기로 써 보기 |
-| 자비스 1단계 | `serve.py` `POST /ask` → Claude(`claude-opus-5-5`) → `{"text"}`, 오간 것 전부 `ask.jsonl`(.gitignore). `map.html` ⋯ 보기 설정에 "자비스 주소" 칸, 훑기 끝나면 결과를 보내 답을 화면·음성으로. `ask.jsonl` 두 건은 PC 안 시험(curl 7.7초·헤드리스 훑기 6.3초) 모두 답 받음 | 실제 폰에서 Tailscale 주소로 부르기 |
+| `map.html` (기판 도통 지도) | 헤드리스로 비공개 `jinofbk/board-data` 상대 시험. 차례로 훑기, 떼기 = OL 0.7초, 모드 바뀌면 1.5초 무시, GND 먼저 안내·넷 이름 붙이기·74LVC541 핀 기능. 화면 검사(`runs/ui-check/2026-12-17.md`) 어긋난 곳 317 → 9, 그 뒤 `#log` 글꼴·`#swPin` 글자 크기를 `.ui-check.json` 예외로, 계기 끊기면 기록 막기·바닥 막대 한 줄·기록 모드 단추 하나 | CV-TEXT0 넷 채우기. 화면 검사 뒤 바뀐 것을 실제 폰·계기로 써 보기 |
+| 자비스 1단계 (`map.html` 훑기 → `/ask`) | 커밋 `4965609`. `ask.jsonl` PC 안 두 건(7.7초·6.3초) 모두 답 받음 | 실제 폰에서 Tailscale 주소로 부르기 |
+| 자비스 작업대 (`bench.html`) | `bench.html` 새 파일, `serve.py` `/ask` 가 `session`·`images` 받음(사진은 `asks/`, .gitignore). `ask.jsonl` 19:24–19:25 세션 요청 3건(사진 2장) 모두 답: PC 시험 스크립트 2건 + 헤드리스 `bench.html` HOLD 1건. 같은 세션 둘째 질문은 캐시 읽기 937 토큰. 지금 뜬 `serve.py`(19:25:24 시작)는 마지막 고친 코드. `bench.html` 마지막 수정(여백·글꼴)은 스크린샷만 | 실제 계기·마이크·폰으로 써 보기. 화면 검사 |
 
-자비스·화면 검사 정리·기록 시각(`12:27:25` 꼴)은 이 상태 절과 같은 커밋.
-PC: `tailscale serve --bg 8740` 함(`https://jini-x870e.tail609ba1.ts.net`, 사전 확인 204·낯선 Origin 403). `serve.py` 는 로그인 때 뜨는 작업 `\Harness\bt-multimeter`(`tools/localserve/install_task.ps1`, 코드 고치면 `-Restart`).
-`node test-parser.js` 30개 OK "전부 통과", `index.html` 은 지금 틀로 다시 만든 것과 똑같음.
-폰으로 CV-TEXT0 41건 측정(GND 아직 못 찾음, 커밋 `387a552`).
+해석 코드 줄은 이번에 다시 실행해 확인. 폰으로 CV-TEXT0 41건 측정(GND 아직 못 찾음, 커밋 `387a552`).
+PC: `tailscale serve` 가 `https://jini-x870e.tail609ba1.ts.net` → `127.0.0.1:8740`. `serve.py` 는 작업 `\Harness\bt-multimeter`(Running, `tools/localserve/install_task.ps1`, 코드 고치면 `-Restart`).
+미확인: 예외 두 개 넣은 뒤 `map.html` 어긋난 곳이 0인지(다시 잰 기록 없음, `runs/ui-check` 는 317 → 9).
 
 ### 다음
-1. 폰 Tailscale 켜고 `map.html` 보기 설정 "자비스 주소"에 `https://jini-x870e.tail609ba1.ts.net` → 훑기 끝 답이 소리로 오는지 확인(크롬이 로컬 네트워크 접근을 물을 수 있음, 폰 Surfshark 켜져 있으면 안 붙음).
+1. 폰 Tailscale 켜고 `https://jinofbk.com/bt-multimeter/bench.html` 에서 계기·마이크·사진으로 물어보기(크롬이 로컬 네트워크 접근을 물을 수 있음, 폰 Surfshark 켜져 있으면 안 붙음). `map.html` 훑기 끝 답도 같은 주소로.
 2. `map.html` 로 CV-TEXT0 에서 GND 넷부터 찾아 이름 붙이기(고정 구멍 후보) → U49(74LVC541) GND 핀 제안 따라 재기. 바뀐 폰 화면(단추 하나 모드, 끊김 막기)도 같이 써 봄.
-3. README 파일 구성 표·"원격 명령" 절에 `/ask`·`ask.jsonl` 적기.
+3. `bench.html` 화면 검사(`.ui-check.json` 에 아직 없음).
 
 ### 하면 안 되는 것
-- `ask.jsonl` 을 저장소에 올리지 않음(회사 기판 핀 이름이 들어감). API 키를 페이지에 두지 않음: 키는 `serve.py` 가 환경 변수·`~/.secrets/tokens.env` 에서 읽음.
+- `ask.jsonl`·`asks/`(보드 사진)를 저장소에 올리지 않음(회사 기판 핀 이름·사진). `bench.html` 대화 기억은 `serve.py` 메모리에만 있어 서버를 다시 띄우면 빔(`ponytail:` 주석). API 키를 페이지에 두지 않음: 키는 `serve.py` 가 환경 변수·`~/.secrets/tokens.env` 에서 읽음.
 - `serve.py` 의 `https://jinofbk.com` Origin 허용을 `/ask` 밖(`/cmd`·`/log`)으로 넓히지 않음.
 - `map.html` 떼기 판정을 OL 한 번으로 되돌리지 않음(`RELEASE_MS`=700): MΩ 은 대고 있어도 숫자↔OL 을 깜빡여 핀을 건너뜀. 모드 바뀐 뒤 1.5초 무시(`QUIET_MS`)도 빼지 않음.
 - 계기가 끊겼을 때 수동 "삐"로 바꿔 계속 적게 되돌리지 않음: 끊긴 뒤 누른 핀이 전부 삐로 적힘.
@@ -137,6 +140,21 @@ PC: `tailscale serve --bg 8740` 함(`https://jini-x870e.tail609ba1.ts.net`, 사�
 | 원본 바이트는 오는데 값이 이상함 | 원본 줄 + 계기 화면 값을 같이 알려주기 |
 | "이 화면 안에서는 블루투스가 막혀 있음" | 다른 앱 안의 미리보기 화면에서 연 경우. 크롬에서 직접 열기 |
 
+## 자비스 작업대 (`bench.html`)
+
+도통 지도에 없는 보드(메인보드 등)를 재면서 Claude 에게 묻는 화면. 채팅창에 값을 옮겨 적고 사진 보내던 것을, 리드를 든 채로 함.
+
+1. PC 에서 `serve.py` 가 떠 있어야 함(로그인 때 저절로 뜸). 폰은 Tailscale 을 켜고 **https://jinofbk.com/bt-multimeter/bench.html** 을 열어 설정의 "자비스 주소"에 PC 주소를 넣음(`map.html` 과 같은 칸이라 거기서 넣었으면 그대로). PC 에서는 `http://localhost:8740/bench.html` 로 열면 주소를 안 넣어도 됨.
+2. [계기 연결], 그리고 [보드 사진 찍기]로 보드 전체를 한 장. 필요하면 가까이 한두 장 더. 사진은 다음 질문에 같이 가고, 한 번 보내면 그 보드 대화 내내 기억함.
+3. 묻기는 세 가지 중 아무거나:
+   - **말로**: [마이크 켜기] 후 "자비스, 이 콘덴서 다리 GND 랑 이어져?" 처럼 "자비스"로 시작. "자비스"만 부르면 "네" 하고 다음 한 마디를 질문으로 받음.
+   - **계기 HOLD**: 리드를 댄 채 HOLD 를 누르면 그 값으로 물음. 직전 10초 안에 한 말이 있으면 그게 질문, 없으면 "이 값 봐 줘".
+   - **글로**: 칸에 쓰고 [묻기] (Enter).
+4. 답은 화면에 쌓이고 소리로 읽음. 자비스가 말하는 동안 들린 말은 버림(제 목소리를 질문으로 알아듣지 않게).
+5. 다른 보드로 넘어가면 [새 보드]. 잘못 눌렀으면 뜨는 [되돌리기].
+
+질문에는 지금 계기 값·모드·표시(HOLD 등)와 최근 8초 동안 바뀐 값들이 같이 감. 어디를 쟀는지는 계기가 모르니 말로 위치를 알려 줘야 답이 정확해짐.
+
 ## 원격 명령 (serve.py 로 열었을 때만)
 
 열려 있는 페이지로 명령을 실시간으로 보낼 수 있음. 답은 `frames.jsonl` 에 `reply` 줄로 쌓임.
@@ -158,7 +176,19 @@ curl -X POST localhost:8740/cmd --data-binary "{\"cmd\":\"info\"}"
 | `{"cmd":"skip"}` | 목록 방식의 [안 울림 · 다음] |
 | `{"cmd":"reload"}` | 페이지를 새로 고침 (블루투스는 끊김. 다시 연결은 사람이 눌러야 함) |
 
-서버는 이 PC 안(127.0.0.1)에서만 열리고, 다른 웹사이트가 보낸 요청은 거절함.
+### 자비스 (`POST /ask`)
+
+측정 이벤트(JSON) 를 Claude(`claude-opus-5-5`) 에 보내, 소리로 읽을 두세 문장 답을 `{"text":"…"}` 로 돌려줌. 실패하면 502 와 `{"error":"…"}`.
+`map.html` 은 ⋯ 보기 설정의 "자비스 주소"가 채워져 있으면 훑기가 끝날 때마다 결과를 보내고, 답을 화면에 띄우고 소리로 읽음. 한 번짜리라 앞 대화는 안 붙음.
+`bench.html` 은 `"session"`(보드마다 하나)과 `"images"`(base64 JPEG 목록)를 같이 보냄. 서버가 세션마다 앞 대화·사진을 기억해 매번 함께 보냄(캐시로 읽어 둘째 질문부터 싸짐). 이 기억은 서버 메모리에만 있어서 `serve.py` 를 다시 띄우면 빔: 페이지에서 "새 보드" 누르고 사진부터 다시.
+```
+curl -X POST localhost:8740/ask --data-binary "@event.json"
+```
+- 오간 것은 전부 `ask.jsonl` 에 한 줄씩 쌓임(요청 본문·답·응답 전체·걸린 시간). 저장소에 올리지 않음.
+- API 키는 환경 변수 `ANTHROPIC_API_KEY`, 없으면 `~/.secrets/tokens.env` 에서 읽음. 이 길만 `anthropic` 패키지가 필요함.
+- 폰에서 부르려면 PC 에서 `tailscale serve --bg 8740` 을 해 두고, 폰도 Tailscale 을 켠 뒤 "자비스 주소"에 `https://PC이름.ts.net` 을 넣음.
+
+서버는 이 PC 안(127.0.0.1)에서만 열림. 다른 웹사이트가 보낸 요청은 거절하되, `/ask` 만 폰 페이지(`https://jinofbk.com`)를 받아 줌. `/cmd`·`/log` 는 PC 안의 페이지만.
 
 ## 해석 코드 검사 (고칠 때만)
 
