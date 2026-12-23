@@ -8,6 +8,7 @@
   명령 종류는 README "원격 명령" 절.
 자비스:          POST /ask     측정 이벤트(JSON)를 Claude 에 보내 소리로 읽을 답 {"text"} 를 돌려줌. 오간 것은 ask.jsonl
   "session" 이 있으면 그 세션의 앞 대화를 이어 붙이고, "images"(base64 JPEG 목록)는 asks/ 에 두고 같이 보냄 (bench.html)
+받아쓰기:        POST /hear    폰이 보낸 말 토막(JSON {"pcm": base64})을 PC 음성 창구(127.0.0.1:8732 /hear)로 중계해 {"text"} 를 돌려줌. 저장 안 함
   폰(https://jinofbk.com)은 Tailscale 로 이 PC 에 붙는다: tailscale serve --bg 8740. 이 길만 anthropic 패키지가 필요함
 """
 import base64
@@ -18,6 +19,8 @@ import os
 import queue
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -111,13 +114,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         # 다른 웹사이트가 이 PC 브라우저를 통해 몰래 보내는 요청은 거절 (curl 은 Origin 이 없어 통과)
         origin = self.headers.get("Origin")
-        if origin and origin not in (ASK_ORIGINS if self.path == "/ask" else ALLOWED_ORIGINS):
+        if origin and origin not in (ASK_ORIGINS if self.path in ("/ask", "/hear") else ALLOWED_ORIGINS):
             return self.send_error(403)
         n = int(self.headers.get("Content-Length") or 0)
-        if self.path not in ("/log", "/cmd", "/ask") or not 0 < n <= (8 << 20 if self.path == "/ask" else 4096):  # /ask 는 사진이 실려 옴
+        if self.path not in ("/log", "/cmd", "/ask", "/hear") or not 0 < n <= (8 << 20 if self.path in ("/ask", "/hear") else 4096):  # /ask 는 사진, /hear 는 소리가 실려 옴
             return self.send_error(400)
         if self.path == "/ask":
             return self.answer(origin, self.rfile.read(n).decode("utf-8", "replace"))
+        if self.path == "/hear":
+            return self.hear(origin, self.rfile.read(n))
         line =self.rfile.read(n).decode("utf-8", "replace").replace("\r", " ").replace("\n", " ")
         if self.path == "/log":
             with LOG.open("a", encoding="utf-8") as f:
@@ -133,6 +138,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+    def hear(self, origin, body):
+        """말 토막을 같은 PC 의 음성 창구로 넘기고 그 상태 코드·본문을 그대로 돌려줌. 소리는 저장하지 않음."""
+        req = urllib.request.Request(
+            "http://127.0.0.1:8732/hear", data=body, method="POST",
+            headers={"Host": "127.0.0.1:8732", "Origin": "http://127.0.0.1:8732", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                code, data = r.status, r.read()
+        except urllib.error.HTTPError as e:
+            code, data = e.code, e.read()
+        except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
+            code, data = 503, json.dumps({"error": "받아쓰기 서버(음성 창구 8732)가 안 떠 있어요"}, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def answer(self, origin, body):
         t0 = time.time()

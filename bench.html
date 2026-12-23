@@ -100,11 +100,16 @@ function toast(msg,{err=false,btn="",onBtn=null,ms=4000}={}){
 }
 
 // ---- 말하기: 말하는 동안 들은 것은 자기 목소리라 버린다
-let speaking=false;
+let speaking=false, muteUntil=0, sayTimer=0;
 function say(t){
   if(!window.speechSynthesis) return;
+  clearTimeout(sayTimer);
+  speaking=true;
+  const free=()=>{clearTimeout(sayTimer); speaking=false; muteUntil=Date.now()+ECHO_TAIL;};
   const u=new SpeechSynthesisUtterance(t); u.lang="ko-KR"; u.rate=1.15;
-  speaking=true; u.onend=u.onerror=()=>setTimeout(()=>{speaking=false;},400);
+  u.onend=u.onerror=free;
+  const ms=t.length*350/1.15+3000;
+  sayTimer=setTimeout(free,ms);   // onend 가 안 올 때의 안전장치
   speechSynthesis.speak(u);
 }
 
@@ -142,6 +147,7 @@ $("photo").onchange=async e=>{
 // ---- 묻기
 const askUrl=()=>(store.get("askUrl")||(location.protocol==="http:"?location.origin:"")).replace(/\/+$/,"");
 let asking=false;
+const BUSY_MSG="답 기다리는 중이라 방금 말은 버렸어요. 다시 말하세요";
 async function ask(question){
   const url=askUrl();
   if(!url){toast("설정에 자비스 주소를 넣으세요",{err:true}); say("자비스 주소가 없습니다"); return;}
@@ -160,7 +166,8 @@ async function ask(question){
     say(j.text);
   }catch(e){   // 사진은 남겨 둬서 다시 물으면 같이 감
     entry.a=`답 없음: ${e.name==="AbortError"?"90초 안에 답이 안 옴":e.message}`; entry.err=true; say("자비스 답 없음"); toast(entry.a,{err:true});
-  }finally{asking=false; $("btnAsk").disabled=false; saveSession(); render();}
+  }finally{asking=false; $("btnAsk").disabled=false; saveSession(); render();
+    if($("hear").textContent===BUSY_MSG) $("hear").textContent="";}
 }
 $("btnAsk").onclick=()=>{const q=$("q").value.trim()||"지금 이 값 봐 줘"; $("q").value=""; ask(q);};
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault(); $("btnAsk").click();}});
@@ -214,37 +221,98 @@ async function connectMeter(){
 $("btnMeter").onclick=connectMeter;
 document.addEventListener("visibilitychange",()=>{if(meterOn&&document.visibilityState==="visible") navigator.wakeLock?.request("screen").catch(()=>{});});
 
-// ---- 듣기: 크롬 내장 음성 인식(인터넷 필요). "자비스 …" 로 시작하면 그 뒤가 질문, "자비스" 만 부르면 다음 한 마디가 질문.
+// ---- 듣기: 폰 마이크 → 말 토막 → PC 받아쓰기(serve.py /hear 중계). "자비스 …" 로 시작하면 그 뒤가 질문, "자비스" 만 부르면 다음 한 마디가 질문.
 //      부르지 않은 말도 10초 동안 쥐고 있다가 HOLD 를 누르면 그 말이 질문이 된다
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition, WAKE=/(자비스|재비스|자 비스)[야아,.\s]*/;
-let rec=null, micOn=false, listening=false, armedUntil=0, heardLast=null;
+const WAKE=/(자비스|재비스|자 비스)[야아,.\s]*/;
+let micOn=false, armedUntil=0, heardLast=null;
 const takeHeard=()=>{const h=heardLast; heardLast=null; return h&&Date.now()-h.t<10000?h.text:"";};
 function heard(txt){
-  if(speaking||!txt) return;
+  if(!txt||speaking||Date.now()<muteUntil) return;
+  if(asking){$("hear").textContent=BUSY_MSG; return;}
+  $("hear").textContent="들은 말: "+txt;
   const m=txt.match(WAKE);
   if(m){const rest=txt.slice(m.index+m[0].length).trim(); if(rest.length>1) ask(rest); else {armedUntil=Date.now()+8000; say("네");} return;}
   if(Date.now()<armedUntil){armedUntil=0; ask(txt); return;}
   heardLast={text:txt,t:Date.now()};
 }
-function listen(){
-  if(!SR||!micOn||listening) return;
-  rec=new SR(); rec.lang="ko-KR"; rec.continuous=true; rec.interimResults=true;
-  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript.trim();
-    if(e.results[i].isFinal){$("hear").textContent="들은 말: "+t; heard(t);} else if(!speaking) $("hear").textContent="듣는 중: "+t;}};
-  rec.onerror=e=>{
-    if(e.error==="no-speech"||e.error==="aborted") return;   // 조용하면 나는 것
-    setMic(false);
-    $("hear").textContent=e.error==="not-allowed"||e.error==="service-not-allowed"?"마이크 권한이 막혀 있음. 주소창 왼쪽 자물쇠에서 허용"
-      :e.error==="network"?"음성 인식은 인터넷이 필요함":"음성 인식 오류: "+e.error;
-  };
-  rec.onend=()=>{listening=false; if(micOn) listen();};   // 크롬은 조용하면 스스로 멈춤 → 다시 켬
-  try{rec.start(); listening=true;}catch(_){}
+const RATE=16000, PRE=0.6, MIN=0.3, MAX=15;   // 초: 앞머리 · 이보다 짧은 소리 버림 · 토막 최대
+const HANG=0.8;                                // 말 끝으로 보는 침묵(초)
+const THR=-35;                                 // 문턱(dB)
+const ECHO_TAIL=1200;                          // 읽기가 끝난 뒤 이만큼(ms) 듣지 않는다
+const TAP=`class Tap extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(1024); this.n = 0; }
+  process(inputs) {
+    const x = inputs[0][0];
+    if (x) for (let i = 0; i < x.length; i++) { this.buf[this.n++] = x[i]; if (this.n === 1024) { this.port.postMessage(this.buf.slice()); this.n = 0; } }
+    return true;
+  }
 }
-function setMic(on){
-  micOn=on; $("btnMic").textContent=on?"마이크 끄기":"마이크 켜기";
-  if(on){$("hear").textContent='듣는 중. "자비스, …" 하고 물으세요'; listen();} else {rec?.stop(); if(!$("hear").textContent.startsWith("마이크")) $("hear").textContent="";}
+registerProcessor('tap', Tap);`;
+let mstream=null, mctx=null, seg=null, quietS=0, voicedS=0, pre=[], hearQ=Promise.resolve(), waitingHear=0;
+const listening=()=>micOn&&!!mctx;
+async function startMic(){
+  mstream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  mctx=new AudioContext({sampleRate:RATE});
+  await mctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP],{type:"application/javascript"})));
+  const node=new AudioWorkletNode(mctx,"tap");
+  node.port.onmessage=e=>micChunk(e.data);
+  const z=mctx.createGain(); z.gain.value=0;   // 워클릿을 살리려고 끝까지 잇되 스피커로는 무음
+  mctx.createMediaStreamSource(mstream).connect(node);
+  node.connect(z).connect(mctx.destination);
+  if(navigator.wakeLock) navigator.wakeLock.request("screen").catch(()=>{});
 }
-if(!SR){$("btnMic").disabled=true; $("hear").textContent="이 브라우저는 음성 인식이 안 됨. 직접 쓰거나 HOLD 로 묻기";}
+function stopMic(){
+  mstream?.getTracks().forEach(t=>t.stop()); mctx?.close(); mstream=mctx=seg=null; pre.length=0;
+}
+function micChunk(x){
+  let s=0; for(const v of x) s+=v*v;
+  const db=20*Math.log10(Math.sqrt(s/x.length)+1e-9), loud=db>THR, dt=x.length/RATE;
+  if(!listening()||speaking||Date.now()<muteUntil){seg=null; pre.length=0; return;}   // 읽는 중·읽은 뒤 ECHO_TAIL 안엔 듣지 않는다
+  if(!seg){
+    pre.push(x); if(pre.length*dt>PRE) pre.shift();
+    if(loud){seg=pre.splice(0); quietS=0; voicedS=dt;}
+  }else{
+    seg.push(x); if(loud){quietS=0; voicedS+=dt;} else quietS+=dt;
+    if(quietS>=HANG||seg.length*dt>=MAX){if(voicedS>=MIN) enqueue(seg); seg=null;}
+  }
+}
+function enqueue(parts){
+  const pcm=new Int16Array(parts.length*parts[0].length); let o=0;
+  for(const p of parts) for(const v of p) pcm[o++]=Math.max(-1,Math.min(1,v))*32767;
+  const b=new Uint8Array(pcm.buffer); let bin="";
+  for(let i=0;i<b.length;i+=8192) bin+=String.fromCharCode.apply(null,b.subarray(i,i+8192));
+  const b64=btoa(bin);
+  hearQ=hearQ.then(()=>hearOne(b64));
+}
+async function hearOne(b64){
+  if(!mctx||speaking||Date.now()<muteUntil) return;
+  waitingHear++;
+  try{
+    const r=await fetch(askUrl()+"/hear",{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({pcm:b64})});
+    if(!r.ok) throw Object.assign(new Error(String(r.status)),{status:r.status});
+    const j=await r.json();
+    $("hear").textContent="";          // 성공하면 오류 문구를 지운다
+    if(j.text) heard(j.text.trim());
+  }catch(e){
+    $("hear").textContent=e.status===503?"받아쓰기 서버가 안 떠 있어요. PC 의 voice_web 창을 확인하세요.":"받아쓰기 실패: "+(e.status||e.message);
+  }finally{waitingHear--;}
+}
+async function setMic(on){
+  if(on){
+    if(!askUrl()){$("hear").textContent="설정에 자비스 주소를 넣으세요"; return;}
+    try{await startMic();}
+    catch(e){
+      stopMic();
+      $("hear").textContent=e.name==="NotAllowedError"?"마이크 권한이 막혀 있음. 주소창 왼쪽 자물쇠에서 허용":"마이크를 못 켰어요: "+e.message;
+      return;
+    }
+    micOn=true; $("btnMic").textContent="마이크 끄기";
+    $("hear").textContent='듣는 중. "자비스, …" 하고 물으세요';
+  }else{
+    micOn=false; stopMic(); $("btnMic").textContent="마이크 켜기"; $("hear").textContent="";
+  }
+}
+if(!navigator.mediaDevices?.getUserMedia||!window.AudioWorkletNode){$("btnMic").disabled=true; $("hear").textContent="이 브라우저는 마이크 받아쓰기를 못 씀. 직접 쓰거나 HOLD 로 묻기";}
 $("btnMic").onclick=()=>setMic(!micOn);
 
 $("askUrl").value=store.get("askUrl");   // map.html 과 같은 저장 칸(같은 주소에서 열면 한 번만 넣으면 됨)
